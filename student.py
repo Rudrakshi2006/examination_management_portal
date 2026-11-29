@@ -4,7 +4,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from auth import role_required, validate_profile
 from db import get_db
-from scheduling import now_ist
+from scheduling import get_slot, now_ist, occupied_seats, slot_is_eligible, slots_with_occupancy
 
 bp = Blueprint('student', __name__, url_prefix='/student')
 
@@ -65,12 +65,6 @@ def get_exam(exam_id):
     return exam
 
 
-def slot_is_eligible(slot, exam, now):
-    return (slot['status'] == 'Scheduled' and slot['examiner_role'] == 'Examiner'
-            and slot['examiner_status'] == 'Approved' and slot['start_at'] >= exam['booking_end']
-            and slot['start_at'] > now)
-
-
 def active_booking(exam_id):
     return get_db().execute(
         "SELECT id FROM bookings WHERE student_id = ? AND exam_id = ? AND status IN ('Booked', 'Completed')",
@@ -86,13 +80,7 @@ def exam_slots(exam_id):
     is_open = booking_is_open(exam, now)
     slots = []
     if is_open:
-        rows = get_db().execute(
-            'SELECT slots.*, users.name AS examiner_name, users.role AS examiner_role, users.status AS examiner_status, '
-            "(SELECT count(*) FROM bookings WHERE slot_id = slots.id AND status IN ('Booked', 'Completed')) AS occupied "
-            'FROM slots JOIN users ON users.id = slots.examiner_id WHERE slots.exam_id = ? ORDER BY slots.start_at, slots.id',
-            (exam_id,),
-        ).fetchall()
-        slots = [slot for slot in rows if slot_is_eligible(slot, exam, now)]
+        slots = [slot for slot in slots_with_occupancy(exam_id) if slot_is_eligible(slot, exam, now)]
     return render_template('student/exam_slots.html', exam=exam, slots=slots, is_open=is_open,
                            already_booked=active_booking(exam_id) is not None)
 
@@ -106,10 +94,7 @@ def book_slot(slot_id):
     # Take the write lock before checking eligibility, duplicates or the last seat.
     with db:
         db.execute('BEGIN IMMEDIATE')
-        slot = db.execute(
-            'SELECT slots.*, users.role AS examiner_role, users.status AS examiner_status '
-            'FROM slots JOIN users ON users.id = slots.examiner_id WHERE slots.id = ?', (slot_id,),
-        ).fetchone()
+        slot = get_slot(slot_id)
         if slot is None:
             abort(404, description='Slot not found.')
         exam = get_exam(slot['exam_id'])
@@ -120,10 +105,7 @@ def book_slot(slot_id):
             abort(400, description='This slot is unavailable for booking.')
         if active_booking(exam['id']):
             abort(400, description='You already have a booking for this exam.')
-        occupied = db.execute(
-            "SELECT count(*) FROM bookings WHERE slot_id = ? AND status IN ('Booked', 'Completed')", (slot_id,),
-        ).fetchone()[0]
-        if occupied >= slot['capacity']:
+        if occupied_seats(slot_id) >= slot['capacity']:
             abort(400, description='This slot is full. Choose another slot.')
         booking_id = db.execute(
             'INSERT INTO bookings (student_id, exam_id, slot_id, created_at) VALUES (?, ?, ?, ?)',

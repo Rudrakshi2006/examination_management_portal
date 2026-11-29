@@ -4,6 +4,26 @@
 <h1 class="h3">Booking {{ booking['id'] }}</h1>
 <p>{{ booking['student_name'] }} · {{ booking['exam_name'] }}{% if booking['archived'] %} (archived){% endif %} · {{ booking['status'] }}</p>
 <p>Slot {{ booking['slot_id'] }} · {{ booking['start_at']|replace('T', ' ') }} to {{ booking['end_at']|replace('T', ' ') }} IST · {{ booking['examiner_name'] }}</p>
+{% if movable %}
+  <h2 class="h5">Reschedule</h2>
+  {% if targets %}
+  <form class="form-panel mb-4" method="post" action="{{ url_for('admin.reschedule_booking', booking_id=booking['id']) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="mb-3">
+      <label for="slot_id" class="form-label">New slot (IST)</label>
+      <select class="form-select" id="slot_id" name="slot_id" required>
+        <option value="">Choose a slot</option>
+        {% for slot in targets %}<option value="{{ slot['id'] }}">{{ slot['start_at']|replace('T', ' ') }} · {{ slot['examiner_name'] }} · {{ slot['capacity'] - slot['occupied'] }} seats left</option>{% endfor %}
+      </select>
+    </div>
+    <div class="mb-3">
+      <label for="reason" class="form-label">Reason</label>
+      <textarea class="form-control" id="reason" name="reason" rows="3" maxlength="500" required></textarea>
+    </div>
+    <button type="submit" class="btn btn-primary">Move booking</button>
+  </form>
+  {% else %}<p>No other eligible future slots have seats left.</p>{% endif %}
+{% endif %}
 <h2 class="h5">Booking history</h2>
 <div class="table-responsive"><table class="table table-sm table-bordered bg-white">
   <thead><tr><th scope="col">When (IST)</th><th scope="col">Action</th><th scope="col">By</th><th scope="col">Old slot (IST)</th><th scope="col">New slot (IST)</th><th scope="col">Reason</th></tr></thead>

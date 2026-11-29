@@ -1,11 +1,11 @@
 import re
 import sqlite3
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from auth import insert_account, role_required, validate_account
 from db import get_db
-from scheduling import now_ist, parse_ist
+from scheduling import get_slot, now_ist, occupied_seats, parse_ist, slot_is_eligible, slots_with_occupancy
 
 bp = Blueprint('admin', __name__, url_prefix='/admin')
 PHASES = ('Draft', 'Slot Creation', 'Booking Open', 'Closed', 'Completed')
@@ -97,7 +97,46 @@ def booking_detail(booking_id):
         'LEFT JOIN slots AS old ON old.id = old_slot_id LEFT JOIN slots AS new ON new.id = new_slot_id '
         'WHERE booking_id = ? ORDER BY booking_events.id', (booking_id,),
     ).fetchall()
-    return render_template('admin/booking_detail.html', booking=booking, events=events)
+    movable = booking['status'] == 'Booked' and not booking['archived']
+    targets = []
+    if movable:
+        now = now_ist()
+        targets = [slot for slot in slots_with_occupancy(booking['exam_id'])
+                   if slot['id'] != booking['slot_id'] and slot_is_eligible(slot, booking, now)
+                   and slot['occupied'] < slot['capacity']]
+    return render_template('admin/booking_detail.html', booking=booking, events=events, movable=movable, targets=targets)
+
+
+@bp.post('/bookings/<int:booking_id>/reschedule')
+@role_required('Admin', ('Active',))
+def reschedule_booking(booking_id):
+    slot_id = numeric_search_id(request.form.get('slot_id', '').strip())
+    reason = request.form.get('reason', '').strip()
+    if not 1 <= len(reason) <= 500:
+        abort(400, description='Enter a rescheduling reason of up to 500 characters.')
+    db = get_db()
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        booking = get_booking(booking_id)
+        # Evaluation completes the booking atomically, so only Booked rows can move.
+        if booking['status'] != 'Booked' or booking['archived']:
+            abort(400, description='Only unevaluated Booked records for active exams can be moved.')
+        target = get_slot(slot_id)
+        if target is None or target['exam_id'] != booking['exam_id'] or slot_id == booking['slot_id']:
+            abort(400, description='Choose a different slot in the same exam.')
+        now = now_ist()
+        if not slot_is_eligible(target, booking, now):
+            abort(400, description='The target must be a scheduled future slot with an approved examiner.')
+        if occupied_seats(slot_id) >= target['capacity']:
+            abort(400, description='The target slot is full. Choose another slot.')
+        db.execute('UPDATE bookings SET slot_id = ? WHERE id = ?', (slot_id, booking_id))
+        db.execute(
+            "INSERT INTO booking_events (booking_id, actor_id, action, old_slot_id, new_slot_id, reason, created_at) "
+            "VALUES (?, ?, 'Rescheduled', ?, ?, ?, ?)",
+            (booking_id, g.user['id'], booking['slot_id'], slot_id, reason, now),
+        )
+    flash('Booking rescheduled.')
+    return redirect(url_for('admin.booking_detail', booking_id=booking_id))
 
 
 @bp.get('/courses')
