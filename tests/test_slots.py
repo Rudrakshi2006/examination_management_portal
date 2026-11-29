@@ -68,16 +68,19 @@ class SlotSetup:
 
 
 class SlotTests(SlotSetup, unittest.TestCase):
-    def test_create_default_duration_and_read_examiner_pages(self):
+    def test_create_default_duration_and_read_day4_pages(self):
         path = f'/examiner/exams/{self.exam_id}/slots/new'
         self.assertIn(path.encode(), self.client.get('/examiner/dashboard').data)
         self.assertIn(b'30 minutes', self.client.get(path).data)
         self.assertIn(b'No slots yet', self.client.get('/examiner/slots').data)
-        self.create_slot()
+        self.assertIn(b'No slots have been created', self.admin_client.get('/admin/slots').data)
+        slot_id = self.create_slot()
         slot = self.rows()[0]
         self.assertEqual((slot['start_at'], slot['end_at'], slot['capacity'], slot['status']),
                          ('2035-01-04T09:00', '2035-01-04T09:30', 2, 'Scheduled'))
         self.assertIn(b'2035-01-04 09:30', self.client.get('/examiner/slots').data)
+        self.assertIn(b'Student booking is not available yet', self.client.get(f'/examiner/slots/{slot_id}/roster').data)
+        self.assertIn(b'DBMS Practical', self.admin_client.get('/admin/slots').data)
         self.assertIn(b'<th scope="row">Slots</th><td>1</td>', self.admin_client.get('/admin/dashboard').data)
 
     def test_creation_phase_window_and_assignment(self):
@@ -149,7 +152,8 @@ class SlotTests(SlotSetup, unittest.TestCase):
         self.login('other@example.test')
         path = f'/examiner/slots/{slot_id}'
         self.assertIn(b'No slots yet', self.client.get('/examiner/slots').data)
-        self.assertEqual(self.client.get(path + '/edit').status_code, 404)
+        for action in ('roster', 'edit'):
+            self.assertEqual(self.client.get(f'{path}/{action}').status_code, 404)
         for action in ('edit', 'remove'):
             self.assertEqual(self.post(f'{path}/{action}').status_code, 404)
         self.assertEqual(len(self.rows()), 1)
@@ -157,7 +161,8 @@ class SlotTests(SlotSetup, unittest.TestCase):
     def test_role_status_and_csrf_guards(self):
         slot_id = self.create_slot()
         new = f'/examiner/exams/{self.exam_id}/slots/new'
-        paths = ['/examiner/slots', new, f'/examiner/slots/{slot_id}/edit']
+        paths = ['/examiner/slots', new, f'/examiner/slots/{slot_id}/roster', f'/examiner/slots/{slot_id}/edit']
+        self.assertEqual(self.client.get('/admin/slots').status_code, 403)
         for path in (new, f'/examiner/slots/{slot_id}/edit', f'/examiner/slots/{slot_id}/remove'):
             self.assertEqual(self.client.post(path).status_code, 400)
         for path in paths:
@@ -185,9 +190,11 @@ class SlotTests(SlotSetup, unittest.TestCase):
         self.assertIn(b'referenced by history', self.post(f'/examiner/slots/{slot_id}/remove').data)
         examiner_client, self.client = self.client, self.admin_client
         self.assertEqual(self.post(f'/admin/exams/{self.exam_id}/remove').status_code, 302)
+        self.assertIn(b'Archived exam', self.client.get('/admin/slots').data)
         self.client = examiner_client
         self.assertEqual(self.create().status_code, 403)
         self.assertEqual(self.post(f'/examiner/slots/{slot_id}/remove').status_code, 403)
+        self.assertEqual(self.client.get(f'/examiner/slots/{slot_id}/roster').status_code, 200)
         self.assertEqual(len(self.rows()), 1)
 
     def test_admin_cannot_move_deadline_past_saved_slot(self):

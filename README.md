@@ -5,8 +5,8 @@ Examiner registration, login/logout and protected dashboard placeholders. Studen
 are Active immediately. Examiners start Pending; only Approved examiners can use
 their dashboard. Day 2 adds Admin course/exam management, counts, timelines and
 manual phase controls. Day 3 adds People/Exam search, examiner creation,
-approval/deactivation, assignments and rubrics. Slots, bookings and evaluation
-belong to later days.
+approval/deactivation, assignments and rubrics. Day 4 adds examiner slot scheduling,
+slot rosters and the Admin slot list. Student booking and evaluation come later.
 
 ## macOS setup and quick demo
 
@@ -150,6 +150,28 @@ compared before and after the upgrade. No test writes to your local runtime data
 Evaluation is not implemented. Its later milestone must require an exact rubric
 total and freeze criteria/exam maximum after the first evaluation, as specified
 in architecture.md.
+
+## Day 4 slot demo
+
+Run `python -m flask --app app init-db` before restarting the app. This adds the
+slots table and preserves existing data.
+
+1. As Admin, assign an Approved examiner to an active exam. Set its creation
+   window around the current IST time, set booking start and deadline in the
+   future, and change its phase to **Slot Creation**.
+2. Sign in as the assigned examiner. On **Dashboard**, select **Create slot**
+   for that exam. Set the slot start at or after the booking deadline. Leave
+   the end blank to use the exam duration. Capacity must be a whole number
+   from 1 to 10,000.
+3. Try an overlapping slot, then one that starts exactly when the first ends.
+   In **My Slots**, open the empty roster and edit or remove a test slot before
+   booking starts. Keep one slot for the Admin check.
+4. As Admin, open **All Slots** and check the **Slots** dashboard count. Try
+   moving the booking deadline past a saved slot's start and confirm the form
+   rejects it. To try the edit cutoff without waiting, set creation end and
+   booking start to the current IST minute, keeping the creation start earlier
+   and the booking deadline in the future. Refresh **My Slots** to see the
+   available actions change.
 
 ## Viva: form → route → database → page
 

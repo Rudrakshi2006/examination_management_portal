@@ -164,3 +164,9 @@ def remove_slot(slot_id):
         abort(400, description='This slot is referenced by history and cannot be removed.')
     flash('Slot removed.')
     return redirect(url_for('examiner.my_slots'))
+
+
+@bp.get('/slots/<int:slot_id>/roster')
+@role_required('Examiner', ('Approved',))
+def slot_roster(slot_id):
+    return render_template('examiner/roster.html', slot=get_owned_slot(slot_id))

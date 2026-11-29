@@ -102,10 +102,8 @@ Removal deletes unused courses and unused Draft exams. Foreign-key references
 cause archival instead; non-Draft exams are also retained through archival.
 Archived records remain visible to Admin and are read-only. Existing exams retain
 their archived course links, but new links require an unarchived course. Dashboard
-counts include archived courses/exams and all account statuses. Until slots and
-bookings are introduced, their absent tables are explicitly labelled with zero
-records; no partial later-phase schemas are created. Slot-dependent timeline
-validation must be added with the slot schema in EMP-04.
+counts include archived courses/exams and all account statuses. The booking
+count is explicitly labelled with zero records until EMP-05 adds the table.
 
 Use a neutral Bootstrap layout with white backgrounds, navy primary actions, compact tables and plain status badges. Keep one primary action per page. Use responsive table wrappers, accessible labels and readable validation errors.
 
@@ -126,5 +124,19 @@ the current exam maximum, never stored. Criterion names are unique within an exa
 with SQLite NOCASE comparison. Archived rubric/assignment data stays read-only.
 Exact-match checks at evaluation time and freezing after the first evaluation
 remain EMP-07 responsibilities; no evaluation schema or workflow exists yet.
+
+Day 4 adds `slots` through `init-db`. Slot times use the same IST minute format
+as exam dates. Capacity is an integer from 1 to 10,000. The default end time is
+the start plus the exam duration. Slot creation requires the Slot Creation phase
+and its half-open window. Scheduled slots on active exams can be edited or
+removed until the booking start, even if the creation window has ended.
+
+SQLite serializes slot writes with `BEGIN IMMEDIATE` so the overlap check and
+save happen together. The check covers scheduled slots across the examiner's
+exams. Adjacent slots are allowed. Scheduled slots for archived exams still
+reserve time. Admin cannot move a booking deadline past any saved slot start.
+Assigned slots and any future history references use restrictive foreign keys.
+Roster access belongs to the slot's approved examiner. The roster shows its
+empty state until EMP-05 adds student bookings.
 
 Demo exam is DBMS Practical, with Query Correctness 15, Execution 10 and Explanation 5. Use two future slots to show capacity and rescheduling, then a separately seeded past slot to show evaluation and publication. Walk through each action as form → route → permission check → SQL → redirect.

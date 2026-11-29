@@ -11,13 +11,14 @@
       <td>{{ slot['exam_name'] }}</td><td>{{ slot['start_at']|replace('T', ' ') }}</td><td>{{ slot['end_at']|replace('T', ' ') }}</td><td>{{ slot['capacity'] }}</td>
       <td><span class="badge text-bg-light border">{{ slot['status'] }}</span>{% if slot['archived'] %} <span class="badge text-bg-light border">Archived exam</span>{% endif %}</td>
       <td>
+        <a href="{{ url_for('examiner.slot_roster', slot_id=slot['id']) }}">Roster</a>
         {% if slot['id'] in editable %}
-          <a href="{{ url_for('examiner.slot_form', slot_id=slot['id']) }}">Edit</a>
+          <a class="ms-2" href="{{ url_for('examiner.slot_form', slot_id=slot['id']) }}">Edit</a>
           <form class="d-inline ms-2" method="post" action="{{ url_for('examiner.remove_slot', slot_id=slot['id']) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button class="btn btn-outline-danger btn-sm" type="submit" aria-label="Remove slot {{ slot['id'] }}">Remove</button>
           </form>
-        {% else %}—{% endif %}
+        {% endif %}
       </td>
     </tr>
   {% else %}

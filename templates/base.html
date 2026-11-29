@@ -21,11 +21,12 @@
   </header>
   <main class="container py-4">
     {% if g.user and g.user['role'] == 'Admin' and g.user['status'] == 'Active' %}
-    <nav class="d-flex gap-3 mb-4" aria-label="Admin navigation">
+    <nav class="d-flex flex-wrap gap-3 mb-4" aria-label="Admin navigation">
       <a href="{{ url_for('admin.dashboard') }}">Dashboard</a>
       <a href="{{ url_for('admin.courses') }}">Courses</a>
       <a href="{{ url_for('admin.exams') }}">Exams</a>
       <a href="{{ url_for('admin.people') }}">People</a>
+      <a href="{{ url_for('admin.all_slots') }}">All Slots</a>
     </nav>
     {% elif g.user and g.user['role'] == 'Examiner' and g.user['status'] == 'Approved' %}
     <nav class="d-flex gap-3 mb-4" aria-label="Examiner navigation">

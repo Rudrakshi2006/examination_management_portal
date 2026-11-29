@@ -43,15 +43,23 @@ def dashboard():
         'Examiners': connection.execute("SELECT count(*) FROM users WHERE role = 'Examiner'").fetchone()[0],
         'Students': connection.execute("SELECT count(*) FROM users WHERE role = 'Student'").fetchone()[0],
     }
-    unavailable = []
-    # These tables belong to later milestones; do not create partial schemas.
-    for table, label in (('slots', 'Slots'), ('bookings', 'Bookings')):
-        exists = connection.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()
-        # table is an internal constant from the pair above, never request input.
-        counts[label] = connection.execute(f'SELECT count(*) FROM {table}').fetchone()[0] if exists else 0
-        if not exists:
-            unavailable.append(label)
+    counts['Slots'] = connection.execute('SELECT count(*) FROM slots').fetchone()[0]
+    has_bookings = connection.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bookings'").fetchone()
+    counts['Bookings'] = connection.execute('SELECT count(*) FROM bookings').fetchone()[0] if has_bookings else 0
+    unavailable = [] if has_bookings else ['Bookings']
     return render_template('admin/dashboard.html', counts=counts, unavailable=unavailable)
+
+
+@bp.get('/slots')
+@role_required('Admin', ('Active',))
+def all_slots():
+    slots = get_db().execute(
+        'SELECT slots.*, exams.name AS exam_name, exams.archived, courses.code AS course_code, '
+        'users.name AS examiner_name, users.status AS examiner_status FROM slots '
+        'JOIN exams ON exams.id = slots.exam_id JOIN courses ON courses.id = exams.course_id '
+        'JOIN users ON users.id = slots.examiner_id ORDER BY slots.start_at, slots.id'
+    ).fetchall()
+    return render_template('admin/slots.html', slots=slots)
 
 
 @bp.get('/courses')
