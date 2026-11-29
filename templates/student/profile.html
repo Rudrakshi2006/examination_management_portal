@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}Profile · EMP{% endblock %}
+{% block content %}
+<section class="form-panel">
+  <h1 class="h3">Profile</h1>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for field, label, limit in [('name', 'Name', 100), ('email', 'Email', 254), ('contact', 'Contact (optional)', 30), ('department', 'Department (optional)', 100)] %}
+    <div class="mb-3">
+      <label class="form-label" for="{{ field }}">{{ label }}</label>
+      <input class="form-control" id="{{ field }}" name="{{ field }}" type="{{ 'email' if field == 'email' else 'text' }}" maxlength="{{ limit }}" value="{{ values[field] }}" {% if field in ('name', 'email') %}required{% endif %}>
+    </div>
+    {% endfor %}
+    <button class="btn btn-primary" type="submit">Save profile</button>
+  </form>
+</section>
+{% endblock %}

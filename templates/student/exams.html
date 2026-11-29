@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}Exams · EMP{% endblock %}
+{% block content %}
+<h1 class="h3">Exams</h1>
+<form method="get" class="row g-2 align-items-end mb-3">
+  <div class="col-sm">
+    <label for="q" class="form-label">Exam name</label>
+    <input class="form-control" id="q" name="q" value="{{ query }}">
+  </div>
+  <div class="col-sm">
+    <label for="course" class="form-label">Course</label>
+    <select class="form-select" id="course" name="course">
+      <option value="">All courses</option>
+      {% for item in courses %}<option value="{{ item['id'] }}" {% if item['id']|string == course %}selected{% endif %}>{{ item['code'] }} · {{ item['name'] }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-sm">
+    <label for="type" class="form-label">Exam type</label>
+    <select class="form-select" id="type" name="type">
+      <option value="">All types</option>
+      {% for item in types %}<option {% if item[0]|lower == exam_type|lower %}selected{% endif %}>{{ item[0] }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-auto"><button class="btn btn-primary" type="submit">Search</button> <a class="ms-2" href="{{ url_for('student.exams') }}">Clear</a></div>
+</form>
+<div class="table-responsive"><table class="table table-sm table-bordered bg-white">
+  <thead><tr><th scope="col">Exam</th><th scope="col">Course</th><th scope="col">Type</th></tr></thead>
+  <tbody>{% for exam in exams %}
+    <tr><td>{{ exam['name'] }}</td><td>{{ exam['course_code'] }} · {{ exam['course_name'] }}</td><td>{{ exam['exam_type'] }}</td></tr>
+  {% else %}<tr><td colspan="3">No exams match these filters.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

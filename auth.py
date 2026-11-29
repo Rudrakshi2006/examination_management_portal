@@ -54,22 +54,27 @@ def login():
     return render_template('auth/login.html', errors=errors), 400 if errors else 200
 
 
-def validate_account(values):
-    """Shared validation for public registration and Admin-created examiners."""
+def validate_profile(values):
     data = {field: values.get(field, '').strip() for field in ('name', 'email', 'contact', 'department')}
     data['email'] = data['email'].lower()
-    data['password'] = values.get('password', '')
     errors = []
     if not 1 <= len(data['name']) <= 100:
         errors.append('Name must contain 1–100 characters.')
     if len(data['email']) > 254 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', data['email']):
         errors.append('Enter a valid email address.')
+    if len(data['contact']) > 30 or len(data['department']) > 100:
+        errors.append('Contact must be at most 30 characters and department at most 100.')
+    return data, errors
+
+
+def validate_account(values):
+    """Shared validation for public registration and Admin-created examiners."""
+    data, errors = validate_profile(values)
+    data['password'] = values.get('password', '')
     if not 8 <= len(data['password']) <= 128:
         errors.append('Password must contain 8–128 characters.')
     if data['password'] != values.get('confirm_password', ''):
         errors.append('Passwords do not match.')
-    if len(data['contact']) > 30 or len(data['department']) > 100:
-        errors.append('Contact must be at most 30 characters and department at most 100.')
     return data, errors
 
 
