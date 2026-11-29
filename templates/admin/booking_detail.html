@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}Booking {{ booking['id'] }} · EMP{% endblock %}
+{% block content %}
+<h1 class="h3">Booking {{ booking['id'] }}</h1>
+<p>{{ booking['student_name'] }} · {{ booking['exam_name'] }}{% if booking['archived'] %} (archived){% endif %} · {{ booking['status'] }}</p>
+<p>Slot {{ booking['slot_id'] }} · {{ booking['start_at']|replace('T', ' ') }} to {{ booking['end_at']|replace('T', ' ') }} IST · {{ booking['examiner_name'] }}</p>
+<h2 class="h5">Booking history</h2>
+<div class="table-responsive"><table class="table table-sm table-bordered bg-white">
+  <thead><tr><th scope="col">When (IST)</th><th scope="col">Action</th><th scope="col">By</th><th scope="col">Old slot (IST)</th><th scope="col">New slot (IST)</th><th scope="col">Reason</th></tr></thead>
+  <tbody>{% for event in events %}
+    <tr>
+      <td>{{ event['created_at']|replace('T', ' ') }}</td><td>{{ event['action'] }}</td><td>{{ event['actor_name'] }}</td>
+      <td>{% if event['old_slot_id'] %}{{ event['old_slot_id'] }} · {{ event['old_start']|replace('T', ' ') }}{% else %}—{% endif %}</td>
+      <td>{% if event['new_slot_id'] %}{{ event['new_slot_id'] }} · {{ event['new_start']|replace('T', ' ') }}{% else %}—{% endif %}</td>
+      <td class="text-break">{{ event['reason'] or '—' }}</td>
+    </tr>
+  {% else %}<tr><td colspan="6">No history events for this booking.</td></tr>{% endfor %}</tbody>
+</table></div>
+<p><a href="{{ url_for('admin.bookings') }}">Back to bookings</a></p>
+{% endblock %}

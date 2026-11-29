@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}Bookings · EMP{% endblock %}
+{% block content %}
+<h1 class="h3">Bookings</h1>
+<form method="get" class="row g-2 align-items-end mb-3">
+  <div class="col-sm">
+    <label class="form-label" for="q">Booking ID or student name</label>
+    <input class="form-control" id="q" name="q" value="{{ query }}">
+  </div>
+  <div class="col-auto">
+    <button class="btn btn-primary" type="submit">Search</button>
+    <a class="ms-2" href="{{ url_for('admin.bookings') }}">Clear</a>
+  </div>
+</form>
+<div class="table-responsive"><table class="table table-sm table-bordered align-middle bg-white">
+  <thead><tr><th scope="col">ID</th><th scope="col">Student</th><th scope="col">Exam</th><th scope="col">Slot (IST)</th><th scope="col">Examiner</th><th scope="col">Status</th></tr></thead>
+  <tbody>{% for booking in bookings %}
+    <tr>
+      <td><a href="{{ url_for('admin.booking_detail', booking_id=booking['id']) }}" aria-label="View booking {{ booking['id'] }}">{{ booking['id'] }}</a></td>
+      <td>{{ booking['student_name'] }}</td>
+      <td>{{ booking['exam_name'] }}{% if booking['archived'] %} <span class="badge text-bg-light border">Archived</span>{% endif %}</td>
+      <td>{{ booking['slot_id'] }} · {{ booking['start_at']|replace('T', ' ') }} to {{ booking['end_at']|replace('T', ' ') }}</td>
+      <td>{{ booking['examiner_name'] }}</td><td>{{ booking['status'] }}</td>
+    </tr>
+  {% else %}<tr><td colspan="6">{{ 'No bookings match the search.' if query else 'No bookings yet.' }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

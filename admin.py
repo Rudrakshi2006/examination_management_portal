@@ -10,6 +10,13 @@ from scheduling import now_ist, parse_ist
 bp = Blueprint('admin', __name__, url_prefix='/admin')
 PHASES = ('Draft', 'Slot Creation', 'Booking Open', 'Closed', 'Completed')
 TIMELINE_FIELDS = ('creation_start', 'creation_end', 'booking_start', 'booking_end')
+BOOKING_DETAILS = (
+    'SELECT bookings.*, student.name AS student_name, examiner.name AS examiner_name, '
+    'exams.name AS exam_name, exams.archived, exams.booking_end, slots.start_at, slots.end_at '
+    'FROM bookings JOIN users AS student ON student.id = bookings.student_id '
+    'JOIN exams ON exams.id = bookings.exam_id JOIN slots ON slots.id = bookings.slot_id '
+    'JOIN users AS examiner ON examiner.id = slots.examiner_id '
+)
 
 
 def get_course(course_id):
@@ -58,6 +65,39 @@ def all_slots():
         'JOIN users ON users.id = slots.examiner_id ORDER BY slots.start_at, slots.id'
     ).fetchall()
     return render_template('admin/slots.html', slots=slots)
+
+
+@bp.get('/bookings')
+@role_required('Admin', ('Active',))
+def bookings():
+    query = request.args.get('q', '').strip()
+    rows = get_db().execute(
+        BOOKING_DETAILS + "WHERE ? = '' OR bookings.id = ? OR instr(lower(student.name), lower(?)) > 0 "
+        'ORDER BY bookings.id DESC', (query, numeric_search_id(query), query),
+    ).fetchall()
+    return render_template('admin/bookings.html', bookings=rows, query=query)
+
+
+def get_booking(booking_id):
+    if not 0 < booking_id <= 9223372036854775807:
+        abort(404, description='Booking not found.')
+    booking = get_db().execute(BOOKING_DETAILS + 'WHERE bookings.id = ?', (booking_id,)).fetchone()
+    if booking is None:
+        abort(404, description='Booking not found.')
+    return booking
+
+
+@bp.get('/bookings/<int:booking_id>')
+@role_required('Admin', ('Active',))
+def booking_detail(booking_id):
+    booking = get_booking(booking_id)
+    events = get_db().execute(
+        'SELECT booking_events.*, users.name AS actor_name, old.start_at AS old_start, new.start_at AS new_start '
+        'FROM booking_events JOIN users ON users.id = actor_id '
+        'LEFT JOIN slots AS old ON old.id = old_slot_id LEFT JOIN slots AS new ON new.id = new_slot_id '
+        'WHERE booking_id = ? ORDER BY booking_events.id', (booking_id,),
+    ).fetchall()
+    return render_template('admin/booking_detail.html', booking=booking, events=events)
 
 
 @bp.get('/courses')

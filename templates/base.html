@@ -27,6 +27,7 @@
       <a href="{{ url_for('admin.exams') }}">Exams</a>
       <a href="{{ url_for('admin.people') }}">People</a>
       <a href="{{ url_for('admin.all_slots') }}">All Slots</a>
+      <a href="{{ url_for('admin.bookings') }}">Bookings</a>
     </nav>
     {% elif g.user and g.user['role'] == 'Examiner' and g.user['status'] == 'Approved' %}
     <nav class="d-flex gap-3 mb-4" aria-label="Examiner navigation">
