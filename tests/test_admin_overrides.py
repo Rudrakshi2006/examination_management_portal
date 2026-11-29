@@ -14,6 +14,7 @@ class AdminOverrideTests(BookingSetup, unittest.TestCase):
         self.booking_id = self.booking_rows()[0]['id']
         self.detail_url = f'/admin/bookings/{self.booking_id}'
         self.move_url = f'{self.detail_url}/reschedule'
+        self.replace_url = f'/admin/slots/{self.slot_id}/replace-examiner'
 
     def admin_post(self, path, fields=None):
         previous, self.client = self.client, self.admin_client
@@ -24,6 +25,13 @@ class AdminOverrideTests(BookingSetup, unittest.TestCase):
 
     def move(self, target, reason='Room change'):
         return self.admin_post(self.move_url, {'slot_id': target, 'reason': reason})
+
+    def replace(self, examiner_id):
+        return self.admin_post(self.replace_url, {'examiner_id': examiner_id})
+
+    def assign_replacement(self):
+        response = self.admin_post(f'/admin/exams/{self.exam_id}/assign', {'examiner_id': self.other})
+        self.assertEqual(response.status_code, 302)
 
     def counts(self):
         with self.app.app_context():
@@ -167,13 +175,58 @@ class AdminOverrideTests(BookingSetup, unittest.TestCase):
                     (exam_id, self.other, start_at, end_at),
                 ).lastrowid
 
+    def test_replacement_eligibility_checks_exam_assignment_and_approval(self):
+        self.assertIn(b'No other approved examiner', self.admin_client.get(self.replace_url).data)
+        for examiner_id in (self.other, self.owner, self.first_student, 10**30, 'unknown'):
+            with self.subTest(examiner_id=examiner_id):
+                self.assertEqual(self.replace(examiner_id).status_code, 400)
+        self.assign_replacement()
+        self.assertIn(b'Other Examiner', self.admin_client.get(self.replace_url).data)
+        for status in ('Inactive', 'Pending'):
+            with self.app.app_context():
+                db = get_db()
+                with db:
+                    db.execute('UPDATE users SET status = ? WHERE id = ?', (status, self.other))
+            self.assertEqual(self.replace(self.other).status_code, 400)
+        self.assertEqual(self.rows()[0]['examiner_id'], self.owner)
+        self.assertEqual(self.booking_rows()[0]['slot_id'], self.slot_id)
+
+    def test_overlap_rejected_back_to_back_allowed_and_roster_follows_replacement(self):
+        self.assign_replacement()
+        conflict = self.create_slot_for_replacement('2035-01-04T09:29', '2035-01-04T10:00')
+        before_slot = self.rows()[0]
+        before_bookings = self.booking_rows()
+        path = f'/examiner/slots/{self.slot_id}/roster'
+        previous, self.client = self.client, self.app.test_client()
+        self.login('other@example.test')
+        replacement_client, self.client = self.client, previous
+        self.assertEqual(replacement_client.get(path).status_code, 404)
+        self.assertIn(b'student@example.test', self.examiner_client.get(path).data)
+        self.assertIn(self.replace_url.encode(), self.admin_client.get('/admin/slots').data)
+        response = self.replace(self.other)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(b'overlaps', response.data)
+        self.assertEqual(self.rows()[0], before_slot)
+        with self.app.app_context():
+            db = get_db()
+            with db:
+                db.execute("UPDATE slots SET start_at = '2035-01-04T09:30' WHERE id = ?", (conflict,))
+        self.assertEqual(self.replace(self.other).location, '/admin/slots')
+        self.assertEqual(self.rows()[0], dict(before_slot, examiner_id=self.other))
+        self.assertEqual(self.booking_rows(), before_bookings)
+        self.assertEqual(self.counts(), (1, 0))
+        self.assertEqual(self.examiner_client.get(path).status_code, 404)
+        self.assertIn(b'student@example.test', replacement_client.get(path).data)
+        self.assertIn(b'Other Examiner', self.client.get('/student/schedule').data)
+
     def test_role_csrf_and_id_guards(self):
-        for path in ('/admin/bookings', self.detail_url):
+        for path in ('/admin/bookings', self.detail_url, self.replace_url):
             self.assertEqual(self.client.get(path).status_code, 403)
             self.assertEqual(self.examiner_client.get(path).status_code, 403)
             self.assertEqual(self.app.test_client().get(path).location, '/auth/login')
-        for path in (self.move_url,):
+        for path in (self.move_url, self.replace_url):
             self.assertEqual(self.post(path, {'slot_id': self.second_slot_id, 'reason': 'Test'}).status_code, 403)
             self.assertEqual(self.admin_client.post(path).status_code, 400)
         self.assertEqual(self.admin_client.get(self.move_url).status_code, 405)
         self.assertEqual(self.admin_client.get(f'/admin/bookings/{10**30}').status_code, 404)
+        self.assertEqual(self.admin_client.get(f'/admin/slots/{10**30}/replace-examiner').status_code, 404)

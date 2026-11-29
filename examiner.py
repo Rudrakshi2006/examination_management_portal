@@ -4,7 +4,7 @@ from datetime import timedelta
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 from auth import role_required
 from db import get_db
-from scheduling import now_ist, parse_ist
+from scheduling import now_ist, parse_ist, slot_overlaps
 
 bp = Blueprint('examiner', __name__, url_prefix='/examiner')
 
@@ -99,15 +99,8 @@ def validate_slot(values, exam, slot_id):
             errors.append('Slot end must be after its start.')
         if start_at < exam['booking_end']:
             errors.append('Slot start must be at or after the booking deadline.')
-    if not errors:
-        # Strict comparisons allow one slot to start exactly when another ends.
-        overlap = get_db().execute(
-            "SELECT 1 FROM slots WHERE examiner_id = ? AND status = 'Scheduled' "
-            'AND start_at < ? AND end_at > ? AND id != ? LIMIT 1',
-            (g.user['id'], end_at, start_at, slot_id or 0),
-        ).fetchone()
-        if overlap:
-            errors.append('This slot overlaps another slot on your schedule.')
+    if not errors and slot_overlaps(g.user['id'], start_at, end_at, ignore_slot_id=slot_id):
+        errors.append('This slot overlaps another slot on your schedule.')
     return (start_at, end_at, capacity), errors
 
 

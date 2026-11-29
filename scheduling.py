@@ -43,3 +43,12 @@ def slot_is_eligible(slot, exam, now):
     return (slot['status'] == 'Scheduled' and slot['examiner_role'] == 'Examiner'
             and slot['examiner_status'] == 'Approved' and slot['start_at'] >= exam['booking_end']
             and slot['start_at'] > now)
+
+
+def slot_overlaps(examiner_id, start_at, end_at, *, ignore_slot_id=None):
+    # Strict comparisons allow one slot to start exactly when another ends.
+    return get_db().execute(
+        "SELECT 1 FROM slots WHERE examiner_id = ? AND status = 'Scheduled' "
+        'AND start_at < ? AND end_at > ? AND id != ? LIMIT 1',
+        (examiner_id, end_at, start_at, ignore_slot_id or 0),
+    ).fetchone() is not None

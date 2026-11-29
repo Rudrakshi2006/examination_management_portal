@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}Replace examiner · EMP{% endblock %}
+{% block content %}
+<h1 class="h3">Replace examiner</h1>
+<p>{{ exam['name'] }} · Slot {{ slot['id'] }} · {{ slot['start_at']|replace('T', ' ') }} to {{ slot['end_at']|replace('T', ' ') }} IST</p>
+<p>Current examiner: {{ slot['examiner_name'] }}</p>
+{% if examiners %}
+  <form class="form-panel mb-3" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="examiner_id" class="form-label">Replacement examiner</label>
+    <select class="form-select mb-3" id="examiner_id" name="examiner_id" required>
+      <option value="">Choose an examiner</option>
+      {% for examiner in examiners %}<option value="{{ examiner['id'] }}">{{ examiner['name'] }} (ID {{ examiner['id'] }})</option>{% endfor %}
+    </select>
+    <button type="submit" class="btn btn-primary">Replace examiner</button>
+  </form>
+{% else %}<p>No other approved examiner is assigned to this exam.</p>{% endif %}
+<p><a href="{{ url_for('admin.all_slots') }}">Back to All Slots</a></p>
+{% endblock %}

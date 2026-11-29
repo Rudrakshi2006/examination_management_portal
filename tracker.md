@@ -2,10 +2,10 @@
 
 [Architecture](architecture.md) · [Plan](plan.md) · [AI and Git rules](rules.md)
 
-- **Current milestone:** EMP-05 / v0.3 student booking complete.
-- **Next action:** Run the Day 5 browser demo in README.md. EMP-06 is next when requested.
+- **Current milestone:** EMP-06 Admin booking overrides complete.
+- **Next action:** Run the Day 6 browser demo in README.md. EMP-07 is next when requested.
 - **Current blocker:** None recorded.
-- **Baseline:** Day 3 is `bb0812ca`. This snapshot includes work through EMP-05.
+- **Baseline:** Day 3 is `bb0812ca`. This snapshot includes work through EMP-06.
 
 ## Work items
 
@@ -17,8 +17,8 @@ Use **Todo**, **In progress**, **Blocked**, **Ready to verify** or **Done**. Mar
 | EMP-02 | 2 | Admin home, courses, exams and timing | 15 Day 2 tests pass on each of fresh and Day 1-upgraded databases; all 14 Day 1 tests pass. Counts, CRUD, archival, IST timelines and phase controls verified. | Done | `ad938d55` |
 | EMP-03 | 3 | People, assignment, rubrics and admin search | 14 Day 3 checks pass on each of fresh and Day 2-upgraded databases; 72 tests total pass. Approval/assignment/dashboard/deactivation, 15+10+5 rubric, name/ID search and access checks verified. | Done | `bb0812ca` |
 | EMP-04 | 4 | Examiner slots and rosters | 11 slot tests pass. Creation gates, edit cutoff, overlap, ownership, Admin counts, history and Day 3 upgrade verified. | Done | `5538761c` |
-| EMP-05 | 5 | Student dashboard, bookings, history and profile | All 96 tests passed, including 13 new cases. Last-seat race, duplicate rejection, cancellation, ownership, search, profile and populated Day 4 upgrade verified. | Done | This commit |
-| EMP-06 | 6 | Admin slots/bookings and overrides | Search bookings by name/ID, reschedule with seat transfer and replace examiner. | Todo | — |
+| EMP-05 | 5 | Student dashboard, bookings, history and profile | All 96 tests passed, including 13 new cases. Last-seat race, duplicate rejection, cancellation, ownership, search, profile and populated Day 4 upgrade verified. | Done | `e5441e10` |
+| EMP-06 | 6 | Admin slots/bookings and overrides | All 106 tests passed, including 10 override cases. Search, rescheduling, rollback, examiner eligibility and roster transfer verified. | Done | This commit |
 | EMP-07 | 7 | Evaluation and results | Authorized examiner awards 25/30. Student sees own result only after publication. | Todo | — |
 | EMP-08 | 8 | QA, responsive UI and offline demo | Acceptance checklist run. Core failures resolved. Bootstrap loads without network. | Todo | — |
 | EMP-09 | 9 | README, demo data and report | Fresh setup follows README. Report is ≤5 pages with accurate ER diagram and AI declaration. | Todo | — |
@@ -31,8 +31,8 @@ Use **Todo**, **In progress**, **Blocked**, **Ready to verify** or **Done**. Mar
 - [x] Examiner slot creation and Student booking reject requests outside the configured phases and windows.
 - [x] Capacity-1 slot becomes Full after booking. Two requests for the final seat yield one confirmed booking.
 - [x] A student cannot book two slots for the same exam. Cancellation releases a seat and retains history. Late cancellation fails.
-- [ ] Admin can reschedule to an eligible future slot. A failed move leaves the original booking intact.
-- [ ] Admin can replace an examiner with an approved, assigned examiner who has no scheduling conflict.
+- [x] Admin can reschedule to an eligible future slot. A failed move leaves the original booking and both seat counts intact.
+- [x] Admin can replace an examiner with an approved, assigned examiner who has no scheduling conflict. Roster access follows the new assignment.
 - [ ] Examiner cannot score another examiner's booking. Out-of-range scores fail and valid rubric scores total correctly.
 - [ ] Published marks and remarks are visible to the correct student. Unpublished results remain hidden.
 - [ ] Fresh install, offline styling, ZIP extraction and all three role demos work locally.
@@ -48,7 +48,8 @@ Append one row per actual session. Use calendar dates in IST. Enter only checks 
 | 25 Nov 2026 | Not measured | EMP-03 / v0.2 | Final `python -m unittest discover -s tests -v`: 72 tests passed in 73.695 seconds (44 existing + 14 Day 3 checks on each of fresh and Day 2-upgraded databases). | — (unstaged, no commit or push) | Manual browser/Mac demo; EMP-04 remains Todo. |
 | 29 Nov 2026 | Not measured | EMP-04 | `python -B -m unittest discover -s tests -v` passed 83 tests in 44.679 seconds on Windows and Python 3.11.9. | — (local, uncommitted) | Run the Day 4 browser demo. |
 | 29 Nov 2026 | Not measured | EMP-05 / v0.3 | `python -B -m unittest discover -s tests -v` passed all 96 tests in 670.110 seconds on Windows and Python 3.11.9. | — (local, uncommitted) | Run the Day 5 browser demo. |
-| 30 Nov 2026 | Not measured | EMP-04 through EMP-05 publication verification | Isolated snapshots checked with the full suite on Windows / Python 3.11.9. Day 4: 83 passed, Day 5: 96 passed. | This commit | Run the browser demo. |
+| 29 Nov 2026 | Not measured | EMP-06 | `python -B -m unittest discover -s tests -v` passed all 106 tests in 768.886 seconds on Windows and Python 3.11.9. | — (local, uncommitted) | Run the Day 6 browser demo. |
+| 30 Nov 2026 | Not measured | EMP-04 through EMP-06 publication verification | Isolated snapshots checked with the full suite on Windows / Python 3.11.9. Day 4: 83 passed, Day 5: 96 passed, Day 6: 106 passed. | This commit | Run the browser demo. |
 
 ### Day 1 verification evidence — 25 November 2026 IST
 
@@ -208,6 +209,23 @@ empty state.
 Manual browser operation, mobile layout and macOS were not checked. The demo
 database was not used for the tests.
 
+### Day 6 verification evidence — 29 November 2026 IST
+
+All 106 tests passed through Flask's test client and CLI runner with temporary
+SQLite databases. This includes ten new override tests and all 96 prior cases.
+
+| Check | Result |
+|---|---|
+| Admin booking search and history | Exact booking ID and case-insensitive student name search returned the expected rows. Archived exam and cancelled booking records remained visible, including their history. |
+| Move after booking closes | A Booked record moved in place to a future slot in the same exam after the deadline and original start. Its event stored both slot IDs, the Admin actor, trimmed reason and IST timestamp. The student's schedule and both Examiner rosters reflected the move. |
+| Rejected moves | Full, same-slot, other-exam, invalid-ID, elapsed, closed and inactive-examiner targets were rejected. Missing or oversized reasons and moves of cancelled, completed or archived records were rejected. |
+| Atomic rollback | A full target preserved the original booking, history and both seat counts. A test that forced the event insert to fail after the update also preserved all of them. |
+| Replacement and roster access | Unassigned, pending, inactive, wrong-role, current and invalid examiner selections were rejected. A cross-exam overlap was rejected and adjacent slots were accepted. The slot and booking rows kept their IDs, and roster access moved from the previous examiner to the replacement. |
+| Permissions and regression | Student and Examiner clients were denied Admin routes, missing CSRF tokens were rejected, and signed-out access redirected to login. The previous concurrent last-seat and populated upgrade tests passed. |
+
+Manual browser operation, mobile layout and macOS were not checked. Day 6
+uses the existing Day 5 schema. Evaluation remains scheduled for EMP-07.
+
 ## AI use log
 
 Record what Antigravity or Codex actually contributed for the report declaration. Include what you personally ran, reviewed or changed.
@@ -220,6 +238,7 @@ Record what Antigravity or Codex actually contributed for the report declaration
 | 25 Nov 2026 | Codex | Implemented EMP-03 People/Exam search, examiner creation/approval/deactivation, assignment, rubric CRUD/totals/weights and scoped Examiner dashboard. Extracted shared account validation/insertion, added additive schema and Day 2 upgrade fixture/tests, updated README/architecture/tracker and ran 72 passing tests. | Student review and manual browser/macOS demo pending; no student-run verification claimed. No staging, commit or push. |
 | 29 Nov 2026 | Codex | Implemented EMP-04 slot forms, schedule validation, owner roster, Admin list and count. Added temporary database tests for lifecycle, permissions, overlap and upgrade. Updated README, architecture and tracker after running the 83-test suite. | Student browser demo and review pending. |
 | 29 Nov 2026 | Codex | Implemented EMP-05 student pages, transactional booking and cancellation, booking events, roster and count integration, and profile editing using the existing account validation. Ran 96 tests on temporary databases and documented the Day 4 upgrade and Day 5 demo. | Student browser demo and review pending. |
+| 29 Nov 2026 | Codex | Implemented EMP-06 Admin booking search and history, transactional rescheduling and examiner replacement. Shared the existing slot eligibility, capacity and overlap rules, added ten override tests and ran the 106-test suite. Updated README, architecture and tracker. | Student browser demo and review pending. |
 | 26 Nov 2026 | Codex | Recovered the Day 2 snapshot, reviewed the Day 1 delta, updated this milestone-only tracker and ran 44 passing tests in isolation for the Day 2-only commit. | Student review and manual demo pending; no student-run verification claimed. Current working files, index and local HEAD preserved. |
 | 27 Nov 2026 | Codex | Recovered the Day 3 snapshot, reviewed the Day 2 delta, retained the published Day 2 audit entries, updated this isolated tracker and ran all 72 tests for the Day 3-only commit. | Student review and manual browser/macOS demo pending; no student-run verification claimed. Working files, staging area and local HEAD preserved. |
-| 30 Nov 2026 | Codex | Recovered and separated EMP-04 through EMP-05 from the original implementation history. Reviewed the commit slices and ran the isolated milestone suites. Day 4: 83 passed, Day 5: 96 passed. | No student-run verification claimed. |
+| 30 Nov 2026 | Codex | Recovered and separated EMP-04 through EMP-06 from the original implementation history. Reviewed the commit slices and ran the isolated milestone suites. Day 4: 83 passed, Day 5: 96 passed, Day 6: 106 passed. | No student-run verification claimed. |

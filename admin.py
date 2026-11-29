@@ -5,7 +5,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from auth import insert_account, role_required, validate_account
 from db import get_db
-from scheduling import get_slot, now_ist, occupied_seats, parse_ist, slot_is_eligible, slots_with_occupancy
+from scheduling import get_slot, now_ist, occupied_seats, parse_ist, slot_is_eligible, slot_overlaps, slots_with_occupancy
 
 bp = Blueprint('admin', __name__, url_prefix='/admin')
 PHASES = ('Draft', 'Slot Creation', 'Booking Open', 'Closed', 'Completed')
@@ -65,6 +65,47 @@ def all_slots():
         'JOIN users ON users.id = slots.examiner_id ORDER BY slots.start_at, slots.id'
     ).fetchall()
     return render_template('admin/slots.html', slots=slots)
+
+
+@bp.route('/slots/<int:slot_id>/replace-examiner', methods=('GET', 'POST'))
+@role_required('Admin', ('Active',))
+def replace_examiner(slot_id):
+    if not 0 < slot_id <= 9223372036854775807:
+        abort(404, description='Slot not found.')
+    db = get_db()
+    if request.method == 'POST':
+        examiner_id = numeric_search_id(request.form.get('examiner_id', '').strip())
+        with db:
+            db.execute('BEGIN IMMEDIATE')
+            slot, _ = replaceable_slot(slot_id)
+            eligible = replacement_examiners(slot)
+            if examiner_id not in {examiner['id'] for examiner in eligible}:
+                abort(400, description='Choose a different approved examiner assigned to this exam.')
+            if slot_overlaps(examiner_id, slot['start_at'], slot['end_at'], ignore_slot_id=slot_id):
+                abort(400, description='This slot overlaps another slot on the replacement examiner’s schedule.')
+            db.execute('UPDATE slots SET examiner_id = ? WHERE id = ?', (examiner_id, slot_id))
+        flash('Examiner replaced.')
+        return redirect(url_for('admin.all_slots'))
+    slot, exam = replaceable_slot(slot_id)
+    return render_template('admin/replace_examiner.html', slot=slot, exam=exam, examiners=replacement_examiners(slot))
+
+
+def replaceable_slot(slot_id):
+    slot = get_slot(slot_id)
+    if slot is None:
+        abort(404, description='Slot not found.')
+    exam = get_active_exam(slot['exam_id'])
+    if slot['status'] != 'Scheduled':
+        abort(400, description='Only scheduled slots can be reassigned.')
+    return slot, exam
+
+
+def replacement_examiners(slot):
+    return get_db().execute(
+        'SELECT users.id, users.name FROM examiner_assignments JOIN users ON users.id = examiner_id '
+        "WHERE exam_id = ? AND users.id != ? AND users.role = 'Examiner' AND users.status = 'Approved' "
+        'ORDER BY users.name, users.id', (slot['exam_id'], slot['examiner_id']),
+    ).fetchall()
 
 
 @bp.get('/bookings')

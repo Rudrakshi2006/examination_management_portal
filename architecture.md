@@ -153,4 +153,17 @@ closes the booking phase early. Cancelled rows remain in student history and
 the Admin count. Only Booked and Completed rows occupy seats or appear on the
 roster. Students can edit their own name, email, contact and department.
 
+Day 6 uses the existing schema. The Admin bookings list includes archived
+exams and historical statuses. Rescheduling updates the booking's slot ID in
+place and logs the actor, reason and both slot IDs in the same write transaction.
+The destination uses the same slot eligibility and occupancy rules as student
+booking. Admin can move a Booked record after the student booking window closes.
+Evaluation will mark the booking Completed, making it ineligible for a move.
+
+Replacing an examiner on a scheduled slot for an active exam updates its examiner
+ID in place. The new examiner must be approved, assigned to that exam and free of
+overlapping scheduled slots across all exams. The overlap check and update share
+one write transaction. The slot and its booking references remain intact, and
+roster access follows the current examiner ID.
+
 Demo exam is DBMS Practical, with Query Correctness 15, Execution 10 and Explanation 5. Use two future slots to show capacity and rescheduling, then a separately seeded past slot to show evaluation and publication. Walk through each action as form → route → permission check → SQL → redirect.

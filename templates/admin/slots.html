@@ -3,7 +3,7 @@
 {% block content %}
 <h1 class="h3">All Slots</h1>
 <div class="table-responsive"><table class="table table-sm table-bordered align-middle bg-white">
-  <thead><tr><th scope="col">ID</th><th scope="col">Exam</th><th scope="col">Examiner</th><th scope="col">Start (IST)</th><th scope="col">End (IST)</th><th scope="col">Capacity</th><th scope="col">Status</th></tr></thead>
+  <thead><tr><th scope="col">ID</th><th scope="col">Exam</th><th scope="col">Examiner</th><th scope="col">Start (IST)</th><th scope="col">End (IST)</th><th scope="col">Capacity</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
   <tbody>
   {% for slot in slots %}
     <tr>
@@ -11,9 +11,10 @@
       <td>{{ slot['examiner_name'] }}{% if slot['examiner_status'] == 'Inactive' %} <span class="badge text-bg-light border">Inactive</span>{% endif %}</td>
       <td>{{ slot['start_at']|replace('T', ' ') }}</td><td>{{ slot['end_at']|replace('T', ' ') }}</td><td>{{ slot['capacity'] }}</td>
       <td><span class="badge text-bg-light border">{{ slot['status'] }}</span>{% if slot['archived'] %} <span class="badge text-bg-light border">Archived exam</span>{% endif %}</td>
+      <td>{% if slot['status'] == 'Scheduled' and not slot['archived'] %}<a href="{{ url_for('admin.replace_examiner', slot_id=slot['id']) }}" aria-label="Replace examiner for slot {{ slot['id'] }}">Replace examiner</a>{% else %}—{% endif %}</td>
     </tr>
   {% else %}
-    <tr><td colspan="7">No slots have been created.</td></tr>
+    <tr><td colspan="8">No slots have been created.</td></tr>
   {% endfor %}
   </tbody>
 </table></div>

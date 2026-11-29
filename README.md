@@ -8,6 +8,7 @@ manual phase controls. Day 3 adds People/Exam search, examiner creation,
 approval/deactivation, assignments and rubrics. Day 4 adds examiner slot scheduling,
 slot rosters and the Admin slot list. Day 5 adds student exam search, booking,
 cancellation, schedule, history, and profile editing.
+Day 6 adds the Admin bookings list, rescheduling and examiner replacement.
 
 ## macOS setup and quick demo
 
@@ -192,6 +193,24 @@ adds bookings and booking events and preserves the existing slots and accounts.
    the window remains open. The Admin dashboard counts both booking records.
 4. Update your name, email, contact or department in **Profile**. The new email
    is your sign-in address. The existing password still works.
+
+## Day 6 Admin demo
+
+1. Use the Day 5 steps to book a seat and leave another future slot in the same
+   exam with room. In **Admin → Bookings**, find the record by student name or
+   booking ID. Open it to see the current slot and its event history.
+2. Close normal booking from the exam page. Select the other slot in the booking
+   detail, enter a reason and move the booking. Check that its ID stays the same,
+   history lists both slots, and the student's schedule shows the new time.
+   Refresh both rosters to see where the student is now booked.
+3. As Admin, assign a second approved examiner to the exam. In **All Slots**, use
+   **Replace examiner** on the booked slot. Verify the new examiner can open its
+   roster and the former examiner can no longer open it.
+
+Only Booked records for active exams can be moved. Rescheduling can use a
+different scheduled future slot in the same exam with an approved examiner
+and a seat available. Only scheduled slots for active exams can be reassigned.
+Adjacent slots are allowed, and overlapping replacements are rejected.
 
 ## Viva: form → route → database → page
 
