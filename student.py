@@ -1,9 +1,10 @@
 import sqlite3
 
-from flask import Blueprint, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from auth import role_required, validate_profile
 from db import get_db
+from scheduling import now_ist
 
 bp = Blueprint('student', __name__, url_prefix='/student')
 
@@ -11,7 +12,19 @@ bp = Blueprint('student', __name__, url_prefix='/student')
 @bp.get('/dashboard')
 @role_required('Student', ('Active',))
 def dashboard():
-    return render_template('dashboard.html', role='Student')
+    now = now_ist()
+    open_exams = get_db().execute(
+        "SELECT exams.id, exams.name, courses.code AS course_code, exams.booking_end "
+        'FROM exams JOIN courses ON courses.id = exams.course_id '
+        "WHERE exams.archived = 0 AND exams.phase = 'Booking Open' "
+        'AND exams.booking_start <= ? AND ? < exams.booking_end ORDER BY exams.booking_end, exams.id',
+        (now, now),
+    ).fetchall()
+    return render_template('student/dashboard.html', exams=open_exams, bookings=student_bookings(now, upcoming=True))
+
+
+def booking_is_open(exam, now):
+    return exam['phase'] == 'Booking Open' and exam['booking_start'] <= now < exam['booking_end']
 
 
 @bp.get('/exams')
@@ -34,8 +47,152 @@ def exams():
         'JOIN exams ON exams.course_id = courses.id WHERE exams.archived = 0 ORDER BY courses.code'
     ).fetchall()
     types = db.execute('SELECT DISTINCT exam_type COLLATE NOCASE FROM exams WHERE archived = 0 ORDER BY exam_type').fetchall()
+    now = now_ist()
+    open_ids = {exam['id'] for exam in rows if booking_is_open(exam, now)}
     return render_template('student/exams.html', exams=rows, courses=courses, types=types,
-                           query=query, course=course, exam_type=exam_type)
+                           query=query, course=course, exam_type=exam_type, open_ids=open_ids)
+
+
+def get_exam(exam_id):
+    if not 0 < exam_id <= 9223372036854775807:
+        abort(404, description='Exam not found.')
+    exam = get_db().execute(
+        'SELECT exams.*, courses.code AS course_code FROM exams JOIN courses ON courses.id = exams.course_id '
+        'WHERE exams.id = ? AND exams.archived = 0', (exam_id,),
+    ).fetchone()
+    if exam is None:
+        abort(404, description='Exam not found.')
+    return exam
+
+
+def slot_is_eligible(slot, exam, now):
+    return (slot['status'] == 'Scheduled' and slot['examiner_role'] == 'Examiner'
+            and slot['examiner_status'] == 'Approved' and slot['start_at'] >= exam['booking_end']
+            and slot['start_at'] > now)
+
+
+def active_booking(exam_id):
+    return get_db().execute(
+        "SELECT id FROM bookings WHERE student_id = ? AND exam_id = ? AND status IN ('Booked', 'Completed')",
+        (g.user['id'], exam_id),
+    ).fetchone()
+
+
+@bp.get('/exams/<int:exam_id>')
+@role_required('Student', ('Active',))
+def exam_slots(exam_id):
+    exam = get_exam(exam_id)
+    now = now_ist()
+    is_open = booking_is_open(exam, now)
+    slots = []
+    if is_open:
+        rows = get_db().execute(
+            'SELECT slots.*, users.name AS examiner_name, users.role AS examiner_role, users.status AS examiner_status, '
+            "(SELECT count(*) FROM bookings WHERE slot_id = slots.id AND status IN ('Booked', 'Completed')) AS occupied "
+            'FROM slots JOIN users ON users.id = slots.examiner_id WHERE slots.exam_id = ? ORDER BY slots.start_at, slots.id',
+            (exam_id,),
+        ).fetchall()
+        slots = [slot for slot in rows if slot_is_eligible(slot, exam, now)]
+    return render_template('student/exam_slots.html', exam=exam, slots=slots, is_open=is_open,
+                           already_booked=active_booking(exam_id) is not None)
+
+
+@bp.post('/slots/<int:slot_id>/book')
+@role_required('Student', ('Active',))
+def book_slot(slot_id):
+    if not 0 < slot_id <= 9223372036854775807:
+        abort(404, description='Slot not found.')
+    db = get_db()
+    # Take the write lock before checking eligibility, duplicates or the last seat.
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        slot = db.execute(
+            'SELECT slots.*, users.role AS examiner_role, users.status AS examiner_status '
+            'FROM slots JOIN users ON users.id = slots.examiner_id WHERE slots.id = ?', (slot_id,),
+        ).fetchone()
+        if slot is None:
+            abort(404, description='Slot not found.')
+        exam = get_exam(slot['exam_id'])
+        now = now_ist()
+        if not booking_is_open(exam, now):
+            abort(400, description='Booking is closed for this exam.')
+        if not slot_is_eligible(slot, exam, now):
+            abort(400, description='This slot is unavailable for booking.')
+        if active_booking(exam['id']):
+            abort(400, description='You already have a booking for this exam.')
+        occupied = db.execute(
+            "SELECT count(*) FROM bookings WHERE slot_id = ? AND status IN ('Booked', 'Completed')", (slot_id,),
+        ).fetchone()[0]
+        if occupied >= slot['capacity']:
+            abort(400, description='This slot is full. Choose another slot.')
+        booking_id = db.execute(
+            'INSERT INTO bookings (student_id, exam_id, slot_id, created_at) VALUES (?, ?, ?, ?)',
+            (g.user['id'], exam['id'], slot_id, now),
+        ).lastrowid
+        db.execute(
+            "INSERT INTO booking_events (booking_id, actor_id, action, new_slot_id, created_at) VALUES (?, ?, 'Booked', ?, ?)",
+            (booking_id, g.user['id'], slot_id, now),
+        )
+    flash('Slot booked.')
+    return redirect(url_for('student.schedule'))
+
+
+def can_cancel(booking, now):
+    return booking['status'] == 'Booked' and now < booking['booking_end'] and now < booking['start_at']
+
+
+@bp.post('/bookings/<int:booking_id>/cancel')
+@role_required('Student', ('Active',))
+def cancel_booking(booking_id):
+    if not 0 < booking_id <= 9223372036854775807:
+        abort(404, description='Booking not found.')
+    db = get_db()
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        booking = db.execute(
+            'SELECT bookings.*, exams.booking_end, slots.start_at FROM bookings '
+            'JOIN exams ON exams.id = bookings.exam_id JOIN slots ON slots.id = bookings.slot_id '
+            'WHERE bookings.id = ? AND bookings.student_id = ?', (booking_id, g.user['id']),
+        ).fetchone()
+        if booking is None:
+            abort(404, description='Booking not found.')
+        now = now_ist()
+        if not can_cancel(booking, now):
+            abort(400, description='Only a booked slot can be cancelled before both the booking deadline and slot start.')
+        db.execute("UPDATE bookings SET status = 'Cancelled' WHERE id = ?", (booking_id,))
+        db.execute(
+            "INSERT INTO booking_events (booking_id, actor_id, action, old_slot_id, created_at) VALUES (?, ?, 'Cancelled', ?, ?)",
+            (booking_id, g.user['id'], booking['slot_id'], now),
+        )
+    flash('Booking cancelled.')
+    return redirect(url_for('student.history'))
+
+
+def student_bookings(now, *, upcoming=False):
+    bookings = get_db().execute(
+        'SELECT bookings.*, exams.name AS exam_name, exams.booking_end, slots.start_at, slots.end_at, '
+        'courses.code AS course_code, users.name AS examiner_name FROM bookings '
+        'JOIN exams ON exams.id = bookings.exam_id JOIN courses ON courses.id = exams.course_id '
+        'JOIN slots ON slots.id = bookings.slot_id JOIN users ON users.id = slots.examiner_id '
+        "WHERE bookings.student_id = ? AND (NOT ? OR (bookings.status = 'Booked' AND slots.start_at > ?)) "
+        'ORDER BY CASE WHEN ? THEN slots.start_at END, bookings.id DESC',
+        (g.user['id'], upcoming, now, upcoming),
+    ).fetchall()
+    return [dict(booking, cancellable=can_cancel(booking, now)) for booking in bookings]
+
+
+@bp.get('/schedule')
+@role_required('Student', ('Active',))
+def schedule():
+    now = now_ist()
+    return render_template('student/bookings.html', bookings=student_bookings(now, upcoming=True), upcoming=True)
+
+
+@bp.get('/history')
+@role_required('Student', ('Active',))
+def history():
+    now = now_ist()
+    return render_template('student/bookings.html', bookings=student_bookings(now), upcoming=False)
 
 
 @bp.route('/profile', methods=('GET', 'POST'))

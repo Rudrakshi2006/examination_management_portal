@@ -1,4 +1,4 @@
-# Examination Management Portal — v0.2 Admin setup
+# Examination Management Portal — v0.3 Student booking
 
 Day 1 implements SQLite initialization, one locally configured Admin, Student and
 Examiner registration, login/logout and protected dashboard placeholders. Students
@@ -6,7 +6,8 @@ are Active immediately. Examiners start Pending; only Approved examiners can use
 their dashboard. Day 2 adds Admin course/exam management, counts, timelines and
 manual phase controls. Day 3 adds People/Exam search, examiner creation,
 approval/deactivation, assignments and rubrics. Day 4 adds examiner slot scheduling,
-slot rosters and the Admin slot list. Student booking and evaluation come later.
+slot rosters and the Admin slot list. Day 5 adds student exam search, booking,
+cancellation, schedule, history, and profile editing.
 
 ## macOS setup and quick demo
 
@@ -172,6 +173,25 @@ slots table and preserves existing data.
    booking start to the current IST minute, keeping the creation start earlier
    and the booking deadline in the future. Refresh **My Slots** to see the
    available actions change.
+
+## Day 5 booking demo
+
+Run `python -m flask --app app init-db`, then restart the app. Initialization
+adds bookings and booking events and preserves the existing slots and accounts.
+
+1. Use the Day 4 steps to create two slots for one exam, with capacity one on
+   the first slot. As Admin, switch the exam to **Booking Open**. Wait until
+   the booking start or set it to the current IST minute. The slot creation end
+   must be at or before that time, and the booking deadline must still be ahead.
+2. As Student A, use **Exams** to search by name and filter by course and type.
+   Open the exam and book the one-seat slot. Check **Schedule** and the Examiner
+   roster. As Student B in a separate browser session, confirm it shows **Full**.
+3. As Student A, confirm another slot for the same exam cannot be booked while
+   the booking exists. Cancel it before the deadline. Confirm the original row
+   in **History**, the reopened seat and the updated roster. Book again while
+   the window remains open. The Admin dashboard counts both booking records.
+4. Update your name, email, contact or department in **Profile**. The new email
+   is your sign-in address. The existing password still works.
 
 ## Viva: form → route → database → page
 

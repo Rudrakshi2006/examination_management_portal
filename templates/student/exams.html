@@ -24,9 +24,9 @@
   <div class="col-auto"><button class="btn btn-primary" type="submit">Search</button> <a class="ms-2" href="{{ url_for('student.exams') }}">Clear</a></div>
 </form>
 <div class="table-responsive"><table class="table table-sm table-bordered bg-white">
-  <thead><tr><th scope="col">Exam</th><th scope="col">Course</th><th scope="col">Type</th></tr></thead>
+  <thead><tr><th scope="col">Exam</th><th scope="col">Course</th><th scope="col">Type</th><th scope="col">Booking</th></tr></thead>
   <tbody>{% for exam in exams %}
-    <tr><td>{{ exam['name'] }}</td><td>{{ exam['course_code'] }} · {{ exam['course_name'] }}</td><td>{{ exam['exam_type'] }}</td></tr>
-  {% else %}<tr><td colspan="3">No exams match these filters.</td></tr>{% endfor %}</tbody>
+    <tr><td><a href="{{ url_for('student.exam_slots', exam_id=exam['id']) }}">{{ exam['name'] }}</a></td><td>{{ exam['course_code'] }} · {{ exam['course_name'] }}</td><td>{{ exam['exam_type'] }}</td><td>{{ 'Open' if exam['id'] in open_ids else 'Closed' }}</td></tr>
+  {% else %}<tr><td colspan="4">No exams match these filters.</td></tr>{% endfor %}</tbody>
 </table></div>
 {% endblock %}

@@ -44,10 +44,8 @@ def dashboard():
         'Students': connection.execute("SELECT count(*) FROM users WHERE role = 'Student'").fetchone()[0],
     }
     counts['Slots'] = connection.execute('SELECT count(*) FROM slots').fetchone()[0]
-    has_bookings = connection.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bookings'").fetchone()
-    counts['Bookings'] = connection.execute('SELECT count(*) FROM bookings').fetchone()[0] if has_bookings else 0
-    unavailable = [] if has_bookings else ['Bookings']
-    return render_template('admin/dashboard.html', counts=counts, unavailable=unavailable)
+    counts['Bookings'] = connection.execute('SELECT count(*) FROM bookings').fetchone()[0]
+    return render_template('admin/dashboard.html', counts=counts)
 
 
 @bp.get('/slots')

@@ -4,6 +4,13 @@
 <h1 class="h3">Slot roster</h1>
 <p>{{ slot['exam_name'] }} · Slot {{ slot['id'] }}</p>
 <p>{{ slot['start_at']|replace('T', ' ') }} to {{ slot['end_at']|replace('T', ' ') }} IST · Capacity {{ slot['capacity'] }}</p>
-<p>No students booked. Student booking is not available yet.</p>
+{% if bookings %}
+<div class="table-responsive"><table class="table table-sm table-bordered bg-white">
+  <thead><tr><th scope="col">Booking ID</th><th scope="col">Student</th><th scope="col">Email</th><th scope="col">Status</th></tr></thead>
+  <tbody>{% for booking in bookings %}
+    <tr><td>{{ booking['id'] }}</td><td>{{ booking['name'] }}</td><td>{{ booking['email'] }}</td><td>{{ booking['status'] }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% else %}<p>No students booked for this slot.</p>{% endif %}
 <p><a href="{{ url_for('examiner.my_slots') }}">Back to My Slots</a></p>
 {% endblock %}

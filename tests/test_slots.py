@@ -79,7 +79,7 @@ class SlotTests(SlotSetup, unittest.TestCase):
         self.assertEqual((slot['start_at'], slot['end_at'], slot['capacity'], slot['status']),
                          ('2035-01-04T09:00', '2035-01-04T09:30', 2, 'Scheduled'))
         self.assertIn(b'2035-01-04 09:30', self.client.get('/examiner/slots').data)
-        self.assertIn(b'Student booking is not available yet', self.client.get(f'/examiner/slots/{slot_id}/roster').data)
+        self.assertIn(b'No students booked for this slot', self.client.get(f'/examiner/slots/{slot_id}/roster').data)
         self.assertIn(b'DBMS Practical', self.admin_client.get('/admin/slots').data)
         self.assertIn(b'<th scope="row">Slots</th><td>1</td>', self.admin_client.get('/admin/dashboard').data)
 

@@ -9,7 +9,7 @@
       <tr><th scope="row">{{ label }}</th><td>{{ total }}</td><td>
         {% if label in ('Courses', 'Exams') %}All records, including archived
         {% elif label in ('Examiners', 'Students') %}All account statuses; accounts have no archive flag
-        {% elif label in unavailable %}Not implemented yet; no records table exists; archival not applicable
+        {% elif label == 'Bookings' %}All bookings, including cancelled and completed records
         {% else %}All records, including any archived or historical records{% endif %}
       </td></tr>
     {% endfor %}</tbody>

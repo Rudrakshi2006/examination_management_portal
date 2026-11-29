@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}{{ exam['name'] }} slots · EMP{% endblock %}
+{% block content %}
+<h1 class="h3">{{ exam['name'] }}</h1>
+<p>{{ exam['course_code'] }} · {{ exam['exam_type'] }} · {{ exam['duration_minutes'] }} minutes</p>
+<p>Booking window: {{ exam['booking_start']|replace('T', ' ') }} to {{ exam['booking_end']|replace('T', ' ') }} IST.</p>
+{% if already_booked %}<p>You already have a booking for this exam. <a href="{{ url_for('student.history') }}">View your bookings</a>.</p>{% endif %}
+{% if is_open %}
+  <h2 class="h5">Exam slots</h2>
+  <div class="table-responsive"><table class="table table-sm table-bordered align-middle bg-white">
+    <thead><tr><th scope="col">Start (IST)</th><th scope="col">End (IST)</th><th scope="col">Examiner</th><th scope="col">Seats left</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+    <tbody>{% for slot in slots %}{% set seats = [slot['capacity'] - slot['occupied'], 0]|max %}
+      <tr>
+        <td>{{ slot['start_at']|replace('T', ' ') }}</td><td>{{ slot['end_at']|replace('T', ' ') }}</td><td>{{ slot['examiner_name'] }}</td><td>{{ seats }}</td>
+        <td><span class="badge text-bg-light border">{{ 'Available' if seats else 'Full' }}</span></td>
+        <td>{% if seats and not already_booked %}
+          <form method="post" action="{{ url_for('student.book_slot', slot_id=slot['id']) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-primary btn-sm" aria-label="Book slot starting {{ slot['start_at']|replace('T', ' ') }} IST">Book</button>
+          </form>
+        {% else %}—{% endif %}</td>
+      </tr>
+    {% else %}<tr><td colspan="6">No eligible slots for this exam.</td></tr>{% endfor %}</tbody>
+  </table></div>
+{% else %}<p>Booking is closed for this exam.</p>{% endif %}
+<p><a href="{{ url_for('student.exams') }}">Back to exams</a></p>
+{% endblock %}

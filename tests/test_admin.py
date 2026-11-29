@@ -104,9 +104,9 @@ class AdminChecks:
             self.assertIn(f'<th scope="row">{label}</th><td>1</td>'.encode(), page)
         self.assertIn(b'including archived', page)
         self.assertIn(b'All account statuses', page)
-        self.assertIn(b'Not implemented yet', page)
+        self.assertIn(b'All bookings, including cancelled and completed records', page)
 
-    def test_dashboard_counts_slots_and_existing_bookings_table(self):
+    def test_dashboard_counts_slots_and_bookings(self):
         exam_id = self.exam(self.course())
         with self.app.app_context():
             connection = get_db()
@@ -119,8 +119,12 @@ class AdminChecks:
                     [(exam_id, examiner_id, '2035-01-04T09:00', '2035-01-04T09:30'),
                      (exam_id, examiner_id, '2035-01-04T09:30', '2035-01-04T10:00')],
                 )
-            # The bookings table remains a test-only fixture until Day 5.
-            connection.executescript('CREATE TABLE bookings (id INTEGER PRIMARY KEY); INSERT INTO bookings VALUES (1);')
+                student_id = connection.execute("SELECT id FROM users WHERE role = 'Student'").fetchone()[0]
+                slot_id = connection.execute('SELECT min(id) FROM slots').fetchone()[0]
+                connection.execute(
+                    'INSERT INTO bookings (student_id, exam_id, slot_id, created_at) VALUES (?, ?, ?, ?)',
+                    (student_id, exam_id, slot_id, '2035-01-03T09:00'),
+                )
         page = self.client.get('/admin/dashboard').data
         self.assertIn(b'<th scope="row">Slots</th><td>2</td>', page)
         self.assertIn(b'<th scope="row">Bookings</th><td>1</td>', page)

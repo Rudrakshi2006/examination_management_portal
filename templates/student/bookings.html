@@ -1,0 +1,6 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Schedule' if upcoming else 'Booking history' }} · EMP{% endblock %}
+{% block content %}
+<h1 class="h3">{{ 'Upcoming schedule' if upcoming else 'Booking history' }}</h1>
+{% include 'student/booking_table.html' %}
+{% endblock %}

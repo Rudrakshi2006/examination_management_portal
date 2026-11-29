@@ -73,3 +73,29 @@ CREATE TABLE IF NOT EXISTS slots (
 );
 CREATE INDEX IF NOT EXISTS slots_examiner_time ON slots(examiner_id, status, start_at);
 CREATE INDEX IF NOT EXISTS slots_exam ON slots(exam_id);
+
+CREATE TABLE IF NOT EXISTS bookings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE RESTRICT,
+    slot_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'Booked' CHECK (status IN ('Booked', 'Cancelled', 'Completed')),
+    FOREIGN KEY (slot_id, exam_id) REFERENCES slots(id, exam_id) ON DELETE RESTRICT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS bookings_one_per_exam ON bookings(student_id, exam_id)
+    WHERE status IN ('Booked', 'Completed');
+CREATE INDEX IF NOT EXISTS bookings_by_slot ON bookings(slot_id, status);
+CREATE INDEX IF NOT EXISTS bookings_by_student ON bookings(student_id);
+
+CREATE TABLE IF NOT EXISTS booking_events (
+    id INTEGER PRIMARY KEY,
+    booking_id INTEGER NOT NULL REFERENCES bookings(id) ON DELETE RESTRICT,
+    actor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    action TEXT NOT NULL CHECK (action IN ('Booked', 'Cancelled', 'Rescheduled', 'Completed')),
+    old_slot_id INTEGER REFERENCES slots(id) ON DELETE RESTRICT,
+    new_slot_id INTEGER REFERENCES slots(id) ON DELETE RESTRICT,
+    reason TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS booking_events_by_booking ON booking_events(booking_id, id);

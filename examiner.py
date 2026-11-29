@@ -169,4 +169,11 @@ def remove_slot(slot_id):
 @bp.get('/slots/<int:slot_id>/roster')
 @role_required('Examiner', ('Approved',))
 def slot_roster(slot_id):
-    return render_template('examiner/roster.html', slot=get_owned_slot(slot_id))
+    slot = get_owned_slot(slot_id)
+    bookings = get_db().execute(
+        'SELECT bookings.id, bookings.status, users.name, users.email FROM bookings '
+        'JOIN users ON users.id = bookings.student_id '
+        "WHERE bookings.slot_id = ? AND bookings.status IN ('Booked', 'Completed') ORDER BY users.name, bookings.id",
+        (slot_id,),
+    ).fetchall()
+    return render_template('examiner/roster.html', slot=slot, bookings=bookings)

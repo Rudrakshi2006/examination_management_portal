@@ -103,7 +103,7 @@ cause archival instead; non-Draft exams are also retained through archival.
 Archived records remain visible to Admin and are read-only. Existing exams retain
 their archived course links, but new links require an unarchived course. Dashboard
 counts include archived courses/exams and all account statuses. The booking
-count is explicitly labelled with zero records until EMP-05 adds the table.
+count includes all booking records, including cancellations.
 
 Use a neutral Bootstrap layout with white backgrounds, navy primary actions, compact tables and plain status badges. Keep one primary action per page. Use responsive table wrappers, accessible labels and readable validation errors.
 
@@ -135,8 +135,22 @@ SQLite serializes slot writes with `BEGIN IMMEDIATE` so the overlap check and
 save happen together. The check covers scheduled slots across the examiner's
 exams. Adjacent slots are allowed. Scheduled slots for archived exams still
 reserve time. Admin cannot move a booking deadline past any saved slot start.
-Assigned slots and any future history references use restrictive foreign keys.
-Roster access belongs to the slot's approved examiner. The roster shows its
-empty state until EMP-05 adds student bookings.
+Assigned slots and booking history references use restrictive foreign keys.
+Roster access belongs to the slot's approved examiner.
+
+Day 5 adds `bookings` and `booking_events` through `init-db`. Students browse
+non-archived exams by name, course and type. A new booking requires the Booking
+Open phase, the current IST time inside its window, and a scheduled future slot
+with an approved examiner. The slot must start at or after the booking deadline.
+The booking route acquires a SQLite write lock before checking the window,
+slot eligibility, duplicate booking and capacity. It saves the booking and its
+event together. The partial unique index protects the one-booking-per-exam rule.
+The composite foreign key keeps each booking's exam and slot in agreement.
+
+Cancellation updates the owned booking and records an event in the same
+transaction. The cancellation deadline and slot start still apply if Admin
+closes the booking phase early. Cancelled rows remain in student history and
+the Admin count. Only Booked and Completed rows occupy seats or appear on the
+roster. Students can edit their own name, email, contact and department.
 
 Demo exam is DBMS Practical, with Query Correctness 15, Execution 10 and Explanation 5. Use two future slots to show capacity and rescheduling, then a separately seeded past slot to show evaluation and publication. Walk through each action as form → route → permission check → SQL → redirect.
