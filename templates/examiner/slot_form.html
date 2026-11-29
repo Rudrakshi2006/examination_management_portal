@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}{{ 'Edit slot' if slot else 'Create slot' }} · EMP{% endblock %}
+{% block content %}
+<section class="form-panel">
+  <h1 class="h3">{{ 'Edit slot' if slot else 'Create slot' }}</h1>
+  <p>{{ exam['name'] }}. All times are IST (UTC+05:30).</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="mb-3">
+      <label class="form-label" for="start_at">Slot start</label>
+      <input class="form-control" id="start_at" type="datetime-local" name="start_at" min="{{ exam['booking_end'] }}" value="{{ values.get('start_at', '') }}" aria-describedby="start-help" required>
+      <div id="start-help" class="form-text">Earliest start: {{ exam['booking_end']|replace('T', ' ') }} IST.</div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="end_at">Slot end (optional)</label>
+      <input class="form-control" id="end_at" type="datetime-local" name="end_at" value="{{ values.get('end_at', '') }}" aria-describedby="end-help">
+      <div id="end-help" class="form-text">Leave blank to use the exam duration of {{ exam['duration_minutes'] }} minutes.</div>
+    </div>
+    <div class="mb-3">
+      <label class="form-label" for="capacity">Capacity</label>
+      <input class="form-control" id="capacity" type="number" name="capacity" min="1" max="10000" step="1" value="{{ values.get('capacity', '') }}" required>
+    </div>
+    <button class="btn btn-primary" type="submit">Save slot</button>
+    <a class="ms-2" href="{{ url_for('examiner.my_slots') }}">Cancel</a>
+  </form>
+</section>
+{% endblock %}

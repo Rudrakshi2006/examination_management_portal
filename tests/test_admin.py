@@ -106,11 +106,21 @@ class AdminChecks:
         self.assertIn(b'All account statuses', page)
         self.assertIn(b'Not implemented yet', page)
 
-    def test_dashboard_counts_existing_later_tables_without_adding_features(self):
-        # Synthetic counting fixtures only, not application slot/booking schemas.
+    def test_dashboard_counts_slots_and_existing_bookings_table(self):
+        exam_id = self.exam(self.course())
         with self.app.app_context():
             connection = get_db()
-            connection.executescript('CREATE TABLE slots (id INTEGER PRIMARY KEY); INSERT INTO slots VALUES (1), (2); CREATE TABLE bookings (id INTEGER PRIMARY KEY); INSERT INTO bookings VALUES (1);')
+            examiner_id = connection.execute("SELECT id FROM users WHERE role = 'Examiner'").fetchone()[0]
+            with connection:
+                connection.execute("UPDATE users SET status = 'Approved' WHERE id = ?", (examiner_id,))
+                connection.execute('INSERT INTO examiner_assignments VALUES (?, ?)', (exam_id, examiner_id))
+                connection.executemany(
+                    'INSERT INTO slots (exam_id, examiner_id, start_at, end_at, capacity) VALUES (?, ?, ?, ?, 1)',
+                    [(exam_id, examiner_id, '2035-01-04T09:00', '2035-01-04T09:30'),
+                     (exam_id, examiner_id, '2035-01-04T09:30', '2035-01-04T10:00')],
+                )
+            # The bookings table remains a test-only fixture until Day 5.
+            connection.executescript('CREATE TABLE bookings (id INTEGER PRIMARY KEY); INSERT INTO bookings VALUES (1);')
         page = self.client.get('/admin/dashboard').data
         self.assertIn(b'<th scope="row">Slots</th><td>2</td>', page)
         self.assertIn(b'<th scope="row">Bookings</th><td>1</td>', page)

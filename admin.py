@@ -1,20 +1,15 @@
 import re
 import sqlite3
-from datetime import datetime, timedelta, timezone
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from auth import insert_account, role_required, validate_account
 from db import get_db
+from scheduling import now_ist, parse_ist
 
 bp = Blueprint('admin', __name__, url_prefix='/admin')
 PHASES = ('Draft', 'Slot Creation', 'Booking Open', 'Closed', 'Completed')
 TIMELINE_FIELDS = ('creation_start', 'creation_end', 'booking_start', 'booking_end')
-IST = timezone(timedelta(hours=5, minutes=30))
-
-
-def now_ist():
-    return datetime.now(IST).replace(tzinfo=None).isoformat(timespec='minutes')
 
 
 def get_course(course_id):
@@ -150,7 +145,7 @@ def validate_exam(values, existing):
             errors.append('Choose an existing, unarchived course.')
     for field in TIMELINE_FIELDS:
         try:
-            data[field] = datetime.strptime(data[field], '%Y-%m-%dT%H:%M').isoformat(timespec='minutes')
+            data[field] = parse_ist(data[field]).isoformat(timespec='minutes')
         except ValueError:
             errors.append('Enter all four timeline dates as valid local IST dates and times.')
             break
@@ -159,6 +154,12 @@ def validate_exam(values, existing):
             total = get_db().execute('SELECT coalesce(sum(maximum_marks), 0) FROM rubrics WHERE exam_id = ?', (existing['id'],)).fetchone()[0]
             if data['maximum_marks'] < total:
                 errors.append(f'Exam maximum cannot be lower than the rubric total ({total}).')
+            existing_slot = get_db().execute(
+                'SELECT 1 FROM slots WHERE exam_id = ? AND start_at < ? LIMIT 1',
+                (existing['id'], data['booking_end']),
+            ).fetchone()
+            if existing_slot:
+                errors.append('Booking deadline cannot be later than the start of an existing slot.')
         if not data['creation_start'] < data['creation_end'] <= data['booking_start'] < data['booking_end']:
             errors.append('Timeline must satisfy: creation start < creation end ≤ booking start < booking end.')
         if existing and now_ist() >= existing['booking_start']:

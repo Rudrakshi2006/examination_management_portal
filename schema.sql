@@ -57,3 +57,19 @@ CREATE TABLE IF NOT EXISTS rubrics (
     description TEXT NOT NULL DEFAULT '' CHECK (length(description) <= 2000),
     UNIQUE (exam_id, name)
 );
+
+-- Canonical IST minute timestamps, matching the exam timeline.
+CREATE TABLE IF NOT EXISTS slots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    exam_id INTEGER NOT NULL REFERENCES exams(id) ON DELETE RESTRICT,
+    examiner_id INTEGER NOT NULL,
+    start_at TEXT NOT NULL,
+    end_at TEXT NOT NULL,
+    capacity INTEGER NOT NULL CHECK (typeof(capacity) = 'integer' AND capacity BETWEEN 1 AND 10000),
+    status TEXT NOT NULL DEFAULT 'Scheduled' CHECK (status IN ('Scheduled', 'Closed')),
+    CHECK (start_at < end_at),
+    FOREIGN KEY (exam_id, examiner_id) REFERENCES examiner_assignments(exam_id, examiner_id) ON DELETE RESTRICT,
+    UNIQUE (id, exam_id)
+);
+CREATE INDEX IF NOT EXISTS slots_examiner_time ON slots(examiner_id, status, start_at);
+CREATE INDEX IF NOT EXISTS slots_exam ON slots(exam_id);
