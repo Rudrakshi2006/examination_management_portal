@@ -342,20 +342,50 @@ def exam_detail(exam_id):
 @bp.post('/exams/<int:exam_id>/phase')
 @role_required('Admin', ('Active',))
 def change_phase(exam_id):
-    exam = get_exam(exam_id)
     phase = request.form.get('phase', '')
     errors = []
-    if exam['archived']:
-        abort(403, description='Archived exams are read-only.')
-    if phase not in PHASES:
-        errors.append('Choose a valid exam phase.')
-    elif phase in ('Draft', 'Slot Creation') and now_ist() >= exam['booking_start']:
-        errors.append('Cannot reopen examiner editing after booking has begun.')
+    with get_db() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        exam = get_active_exam(exam_id)
+        if phase not in PHASES:
+            errors.append('Choose a valid exam phase.')
+        elif exam['published_at'] and phase != 'Completed':
+            errors.append('A published exam stays in the Completed phase.')
+        elif phase in ('Draft', 'Slot Creation') and now_ist() >= exam['booking_start']:
+            errors.append('Cannot reopen examiner editing after booking has begun.')
+        if not errors:
+            connection.execute('UPDATE exams SET phase = ? WHERE id = ?', (phase, exam_id))
     if errors:
         return render_exam_detail(exam_id, errors, 400)
-    with get_db() as connection:
-        connection.execute('UPDATE exams SET phase = ? WHERE id = ?', (phase, exam_id))
     flash('Exam phase updated.')
+    return redirect(url_for('admin.exam_detail', exam_id=exam_id))
+
+
+def publication_error(exam, now):
+    if exam['published_at']:
+        return 'Results have already been published.'
+    if exam['phase'] not in ('Closed', 'Completed') or now < exam['booking_end']:
+        return 'Booking must be in the Closed or Completed phase and its deadline must have passed.'
+    if get_db().execute("SELECT 1 FROM bookings WHERE exam_id = ? AND status = 'Booked' LIMIT 1", (exam['id'],)).fetchone():
+        return 'All remaining Booked records must be evaluated before publication.'
+    return None
+
+
+@bp.post('/exams/<int:exam_id>/publish')
+@role_required('Admin', ('Active',))
+def publish_results(exam_id):
+    db = get_db()
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        exam = get_active_exam(exam_id)
+        now = now_ist()
+        error = publication_error(exam, now)
+        if error:
+            abort(400, description=error)
+        db.execute("UPDATE exams SET phase = 'Completed', published_at = ? WHERE id = ?", (now, exam_id))
+        # Any elapsed empty or cancelled-only slots can also be closed now.
+        db.execute("UPDATE slots SET status = 'Closed' WHERE exam_id = ? AND end_at <= ?", (exam_id, now))
+    flash('Results published.')
     return redirect(url_for('admin.exam_detail', exam_id=exam_id))
 
 
@@ -483,7 +513,7 @@ def render_exam_detail(exam_id, errors=None, status=200):
     total = sum(row['maximum_marks'] for row in rubrics)
     return render_template('admin/exam_detail.html', exam=exam, phases=PHASES, assignments=assignments,
                            eligible=eligible, rubrics=rubrics, rubric_total=total, rubric_frozen=rubric_locked(exam_id),
-                           errors=errors), status
+                           publish_blocker=publication_error(exam, now_ist()), errors=errors), status
 
 
 @bp.post('/exams/<int:exam_id>/assign')

@@ -45,6 +45,10 @@ class EvaluationSetup(BookingSetup):
             fields['total'] = '30'  # The server derives the total.
         return self.post_as(client or self.examiner_client, self.evaluation_url(booking_id or self.booking_id), fields)
 
+    def publish(self, now='2035-01-04T10:00'):
+        with patch('admin.now_ist', return_value=now):
+            return self.post_as(self.admin_client, f'/admin/exams/{self.exam_id}/publish')
+
     def saved_evaluations(self):
         with self.app.app_context():
             return get_db().execute('SELECT * FROM evaluations ORDER BY id').fetchall()
@@ -55,7 +59,7 @@ class EvaluationSetup(BookingSetup):
 
 
 class EvaluationTests(EvaluationSetup, unittest.TestCase):
-    def test_25_of_30_saves_scores_and_completes_booking(self):
+    def test_publish_completes_exam_and_closes_elapsed_slots(self):
         roster_url = f'/examiner/slots/{self.slot_id}/roster'
         self.assertIn(self.evaluation_url(self.booking_id).encode(), self.examiner_client.get(roster_url).data)
         form = self.examiner_client.get(self.evaluation_url(self.booking_id))
@@ -73,6 +77,13 @@ class EvaluationTests(EvaluationSetup, unittest.TestCase):
         self.assertEqual((event['booking_id'], event['actor_id'], event['action'], event['created_at']),
                          (self.booking_id, self.owner, 'Completed', '2035-01-04T09:30'))
         self.assertIn(b'Submitted', self.examiner_client.get(roster_url).data)
+        self.set_phase('Closed')
+        with patch('admin.now_ist', return_value='2035-01-04T10:00'):
+            self.assertIn(b'Publish results', self.admin_client.get(f'/admin/exams/{self.exam_id}').data)
+        self.assertEqual(self.publish().status_code, 302)
+        exam = self.exam_row(self.exam_id)
+        self.assertEqual((exam['phase'], exam['published_at']), ('Completed', '2035-01-04T10:00'))
+        self.assertEqual(self.rows()[1]['status'], 'Closed')  # The elapsed empty slot closes at publication.
 
     def test_invalid_missing_duplicate_and_extra_scores_do_not_write(self):
         first, second, third = [f'score_{rubric_id}' for rubric_id in self.criteria]
@@ -149,6 +160,21 @@ class EvaluationTests(EvaluationSetup, unittest.TestCase):
         self.assertEqual(self.saved_evaluations()[0]['total'], 25)
         self.assertEqual([row['marks'] for row in self.saved_scores()], [13, 8, 4])
 
+    def test_early_wrong_phase_pending_and_repeat_publication_rejected(self):
+        self.assertEqual(self.publish().status_code, 400)  # Booking Open after its deadline.
+        self.set_phase('Closed')
+        self.assertEqual(self.publish('2035-01-04T08:59').status_code, 400)
+        response = self.publish()
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(b'must be evaluated', response.data)
+        self.assertIsNone(self.exam_row(self.exam_id)['published_at'])
+        self.assertEqual(self.submit().status_code, 302)
+        self.assertEqual(self.publish().status_code, 302)
+        self.assertEqual(self.publish('2035-01-04T10:01').status_code, 400)
+        self.assertEqual(self.exam_row(self.exam_id)['published_at'], '2035-01-04T10:00')
+        self.assertEqual(self.post_as(self.admin_client, f'/admin/exams/{self.exam_id}/phase', {'phase': 'Booking Open'}).status_code, 400)
+        self.assertEqual(self.exam_row(self.exam_id)['phase'], 'Completed')
+
     def test_completion_event_failure_rolls_back_evaluation_scores_and_booking(self):
         with self.app.app_context():
             db = get_db()
@@ -188,9 +214,13 @@ class EvaluationTests(EvaluationSetup, unittest.TestCase):
 
     def test_role_csrf_and_mutation_guards(self):
         evaluation = self.evaluation_url(self.booking_id)
+        publish_url = f'/admin/exams/{self.exam_id}/publish'
         self.assertEqual(self.client.get(evaluation).status_code, 403)
         self.assertEqual(self.post_as(self.admin_client, evaluation).status_code, 403)
+        self.assertEqual(self.post_as(self.examiner_client, publish_url).status_code, 403)
         self.assertEqual(self.examiner_client.post(evaluation).status_code, 400)
+        self.assertEqual(self.admin_client.post(publish_url).status_code, 400)
+        self.assertEqual(self.admin_client.get(publish_url).status_code, 405)
 
 
 class EvaluationUpgradeTests(EvaluationSetup, unittest.TestCase):
@@ -214,6 +244,8 @@ class EvaluationUpgradeTests(EvaluationSetup, unittest.TestCase):
         self.assertEqual(snapshot(), before)
         self.clock.return_value = '2035-01-04T10:00'
         self.assertEqual(self.submit().status_code, 302)
+        self.set_phase('Closed')
+        self.assertEqual(self.publish().status_code, 302)
         self.initialize()
         self.assertEqual(self.saved_evaluations()[0]['total'], 25)
         self.assertEqual([row['action'] for row in self.event_rows()], ['Booked', 'Rescheduled', 'Completed'])
