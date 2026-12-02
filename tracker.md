@@ -2,10 +2,10 @@
 
 [Architecture](architecture.md) · [Plan](plan.md) · [AI and Git rules](rules.md)
 
-- **Current milestone:** EMP-07 / v0.4 evaluation and results complete.
-- **Next action:** Run the Day 7 browser demo in README.md. EMP-08 is next when requested.
+- **Current milestone:** EMP-08 QA and UI polish complete.
+- **Next action:** EMP-09 is next when requested.
 - **Current blocker:** None recorded.
-- **Baseline:** Day 6 is `ef11a7bd`. This snapshot includes work through EMP-07.
+- **Baseline:** Day 6 is `ef11a7bd`. This snapshot includes work through EMP-08.
 
 ## Work items
 
@@ -19,8 +19,8 @@ Use **Todo**, **In progress**, **Blocked**, **Ready to verify** or **Done**. Mar
 | EMP-04 | 4 | Examiner slots and rosters | 11 slot tests pass. Creation gates, edit cutoff, overlap, ownership, Admin counts, history and Day 3 upgrade verified. | Done | `5538761c` |
 | EMP-05 | 5 | Student dashboard, bookings, history and profile | All 96 tests passed, including 13 new cases. Last-seat race, duplicate rejection, cancellation, ownership, search, profile and populated Day 4 upgrade verified. | Done | `e5441e10` |
 | EMP-06 | 6 | Admin slots/bookings and overrides | All 106 tests passed, including 10 override cases. Search, rescheduling, rollback, examiner eligibility and roster transfer verified. | Done | `ef11a7bd` |
-| EMP-07 | 7 | Evaluation and results | All 117 tests passed. Verified 25/30 scoring, rollback, rubric locking, publication, result ownership, attribution and Day 6 upgrade. | Done | This commit |
-| EMP-08 | 8 | QA, responsive UI and offline demo | Acceptance checklist run. Core failures resolved. Bootstrap loads without network. | Todo | — |
+| EMP-07 | 7 | Evaluation and results | All 117 tests passed. Verified 25/30 scoring, rollback, rubric locking, publication, result ownership, attribution and Day 6 upgrade. | Done | `74024a56` |
+| EMP-08 | 8 | QA, responsive UI and offline demo | 117 regression tests passed after fixes. Three-role Chrome demo, fresh SQLite initialization, populated Day 6 upgrade, desktop and 375 px layouts, and local Bootstrap with external page requests blocked verified. | Done | This commit |
 | EMP-09 | 9 | README, demo data and report | Fresh setup follows README. Report is ≤5 pages with accurate ER diagram and AI declaration. | Todo | — |
 | EMP-10 | 9–10 | Video, ZIP and release | Drive link opens incognito. Extracted ZIP runs. Archive matches tagged source and submission confirmed. | Todo | — |
 
@@ -35,7 +35,8 @@ Use **Todo**, **In progress**, **Blocked**, **Ready to verify** or **Done**. Mar
 - [x] Admin can replace an examiner with an approved, assigned examiner who has no scheduling conflict. Roster access follows the new assignment.
 - [x] Examiner cannot score another examiner's booking. Out-of-range scores fail and valid rubric scores total correctly.
 - [x] Published marks and remarks are visible to the correct student. Unpublished results remain hidden.
-- [ ] Fresh install, offline styling, ZIP extraction and all three role demos work locally.
+- [x] Fresh SQLite initialization, offline styling and all three role demos work locally.
+- [ ] Verify a clean dependency installation and run the extracted release ZIP locally.
 
 ## Session log
 
@@ -51,7 +52,8 @@ Append one row per actual session. Use calendar dates in IST. Enter only checks 
 | 29 Nov 2026 | Not measured | EMP-06 | `python -B -m unittest discover -s tests -v` passed all 106 tests in 768.886 seconds on Windows and Python 3.11.9. | — (local, uncommitted) | Run the Day 6 browser demo. |
 | 30 Nov 2026 | Not measured | EMP-04 through EMP-06 publication verification | Isolated snapshots checked with the full suite on Windows / Python 3.11.9. Day 4: 83 passed, Day 5: 96 passed, Day 6: 106 passed. | `ef11a7bd` | Run the browser demo. |
 | 29 Nov 2026 | Not measured | EMP-07 / v0.4 | Full discovery across all seven test files passed 117 tests in 367.391 seconds on Windows and Python 3.11.9. | — (local, uncommitted) | Run the Day 7 browser demo. |
-| 2 Dec 2026 | Not measured | EMP-07 publication verification | Full isolated regression suites on Windows / Python 3.11.9. Day 7 passed all 117 tests. The focused scoring and publication checks also passed. | This commit | Continue with the next milestone when requested. |
+| 29 Nov 2026 | Not measured | EMP-08 | Initial full suite passed 117 tests. Final full suite passed 117 tests in 348.498 seconds on Windows and Python 3.11.9. Three-role Chrome flow, responsive layout and local stylesheets verified. | — (local, unstaged and uncommitted) | EMP-09 when requested. |
+| 2 Dec 2026 | Not measured | EMP-07 and EMP-08 publication verification | Full isolated regression suites on Windows / Python 3.11.9. Day 7 and Day 8 each passed all 117 tests. The focused checks passed, including approval refresh and timestamp table rendering. | This commit | Continue with the next milestone when requested. |
 
 ### Day 1 verification evidence — 25 November 2026 IST
 
@@ -247,6 +249,26 @@ discover -s tests -p <test-file> -v` for each of the seven test files in paralle
 Manual browser operation, mobile layout and macOS were not checked. The demo
 database was not used for the tests.
 
+### Day 8 verification evidence — 29 November 2026 IST
+
+Ran `python -B -m unittest discover -s tests -p <test-file> -v` for each of the
+seven test files. All **117 tests passed** both before and after fixes. Automated
+checks and Chrome used temporary SQLite databases and fictional accounts.
+
+| Check | Result |
+|---|---|
+| Fresh SQLite and populated upgrade | `init-db` seeded Admin on fresh databases. The populated Day 6 fixture retained accounts, exam, rubric, slots, booking and reschedule history after initialization. Evaluation, publication, repeat initialization and the foreign key check passed on that upgraded fixture. |
+| Browser, Windows Chrome | Separate signed-in sessions exercised the normal HTML forms. Admin corrected an invalid IST timeline, set up the exam and 15/10/5 rubric, approved and assigned examiners, and opened the phases at valid relative IST times. The Examiner created two adjacent slots. The Student booked the last seat (shown as Full to another student), cancelled, saw the retained history, and rebooked. Admin rescheduled and recorded the reason, then replaced the examiner. The original examiner got 404 for that roster and the replacement could see the booking. |
+| Results, Windows Chrome | A separate past-slot fixture took 13 + 8 + 4 through the Examiner form. The result stayed hidden until Admin published it. The owner saw 25/30, criterion scores and remarks. Another signed-in student had an empty results list and got 404 at the exact result URL. |
+| Desktop and narrow viewport | At 1280 px and 375 px, checked sign-in, all three dashboards, exam lists, slot tables and result list/detail. Navigation and tables stayed within the page width. Checked invalid sign-in and timeline messages, status badges and the empty results state. Tab focus scrolled the mobile Book action into view. |
+| Offline styling | The localhost QA server blocked external page requests via Content Security Policy. Chrome reported the block for a deliberately external stylesheet while serving and applying bundled `bootstrap.min.css` and `style.css` from localhost. |
+| Fixes and rechecks | Refreshing the examiner pending page after approval now redirects to the dashboard. Verified in Chrome and added an assertion to the existing approval/deactivation regression. Kept IST timestamps on one line inside horizontally scrollable slot and booking tables. Rechecked slot views and repeated Student booking, cancellation and rebooking at 375 px. |
+
+macOS setup and browser execution, physical mobile devices, a clean dependency
+installation and release ZIP extraction were unverified. The browser offline
+check used a page-level restriction. Local instance files and production phase
+and timing rules were preserved.
+
 ## AI use log
 
 Record what Antigravity or Codex actually contributed for the report declaration. Include what you personally ran, reviewed or changed.
@@ -262,6 +284,7 @@ Record what Antigravity or Codex actually contributed for the report declaration
 | 29 Nov 2026 | Codex | Implemented EMP-06 Admin booking search and history, transactional rescheduling and examiner replacement. Shared the existing slot eligibility, capacity and overlap rules, added ten override tests and ran the 106-test suite. Updated README, architecture and tracker. | Student browser demo and review pending. |
 | 30 Nov 2026 | Codex | Recovered and separated EMP-04 through EMP-06 from the original implementation history. Reviewed the commit slices and ran the isolated milestone suites. Day 4: 83 passed, Day 5: 96 passed, Day 6: 106 passed. | No student-run verification claimed. |
 | 29 Nov 2026 | Codex | Implemented EMP-07 rubric scoring, booking completion, rubric locking, Admin publication and private student results. Added eleven tests including rollback and a populated Day 6 upgrade, ran all 117 tests, and documented the demo. | Student browser demo and review pending. |
+| 29 Nov 2026 | Codex | Ran the 117-test suite before and after fixes. Exercised the three roles in Chrome with temporary SQLite data, checked desktop and narrow viewports, and verified local Bootstrap with external page requests blocked. Fixed the pending-page redirect and slot timestamp wrapping, extended the approval regression, and recorded the results. | No student-run checks recorded. macOS verification remains pending. |
 | 26 Nov 2026 | Codex | Recovered the Day 2 snapshot, reviewed the Day 1 delta, updated this milestone-only tracker and ran 44 passing tests in isolation for the Day 2-only commit. | Student review and manual demo pending; no student-run verification claimed. Current working files, index and local HEAD preserved. |
 | 27 Nov 2026 | Codex | Recovered the Day 3 snapshot, reviewed the Day 2 delta, retained the published Day 2 audit entries, updated this isolated tracker and ran all 72 tests for the Day 3-only commit. | Student review and manual browser/macOS demo pending; no student-run verification claimed. Working files, staging area and local HEAD preserved. |
-| 2 Dec 2026 | Codex | Recovered and separated EMP-07 from the original implementation history. Reviewed the commit boundaries and ran the isolated checks. Day 7 passed all 117 tests. | No student-run verification claimed. |
+| 2 Dec 2026 | Codex | Recovered and separated EMP-07 and EMP-08 from the original implementation history. Reviewed the commit boundaries and ran the isolated checks. Day 7 and Day 8 each passed all 117 tests. | No student-run verification claimed. |

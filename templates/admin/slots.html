@@ -9,7 +9,7 @@
     <tr>
       <td>{{ slot['id'] }}</td><td><a href="{{ url_for('admin.exam_detail', exam_id=slot['exam_id']) }}">{{ slot['exam_name'] }}</a> ({{ slot['course_code'] }})</td>
       <td>{{ slot['examiner_name'] }}{% if slot['examiner_status'] == 'Inactive' %} <span class="badge text-bg-light border">Inactive</span>{% endif %}</td>
-      <td>{{ slot['start_at']|replace('T', ' ') }}</td><td>{{ slot['end_at']|replace('T', ' ') }}</td><td>{{ slot['capacity'] }}</td>
+      <td class="text-nowrap">{{ slot['start_at']|replace('T', ' ') }}</td><td class="text-nowrap">{{ slot['end_at']|replace('T', ' ') }}</td><td>{{ slot['capacity'] }}</td>
       <td><span class="badge text-bg-light border">{{ slot['status'] }}</span>{% if slot['archived'] %} <span class="badge text-bg-light border">Archived exam</span>{% endif %}</td>
       <td>{% if slot['status'] == 'Scheduled' and not slot['archived'] %}<a href="{{ url_for('admin.replace_examiner', slot_id=slot['id']) }}" aria-label="Replace examiner for slot {{ slot['id'] }}">Replace examiner</a>{% else %}—{% endif %}</td>
     </tr>

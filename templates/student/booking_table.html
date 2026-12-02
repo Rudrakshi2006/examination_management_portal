@@ -3,7 +3,7 @@
   <tbody>{% for booking in bookings %}
     <tr>
       <td>{{ booking['id'] }}</td><td>{{ booking['exam_name'] }} ({{ booking['course_code'] }})</td><td>{{ booking['examiner_name'] }}</td>
-      <td>{{ booking['start_at']|replace('T', ' ') }}</td><td>{{ booking['end_at']|replace('T', ' ') }}</td><td>{{ booking['status'] }}</td>
+      <td class="text-nowrap">{{ booking['start_at']|replace('T', ' ') }}</td><td class="text-nowrap">{{ booking['end_at']|replace('T', ' ') }}</td><td>{{ booking['status'] }}</td>
       <td>{% if booking['cancellable'] %}
         <form method="post" action="{{ url_for('student.cancel_booking', booking_id=booking['id']) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

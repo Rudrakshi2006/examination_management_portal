@@ -11,7 +11,7 @@
     <thead><tr><th scope="col">Start (IST)</th><th scope="col">End (IST)</th><th scope="col">Examiner</th><th scope="col">Seats left</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
     <tbody>{% for slot in slots %}{% set seats = [slot['capacity'] - slot['occupied'], 0]|max %}
       <tr>
-        <td>{{ slot['start_at']|replace('T', ' ') }}</td><td>{{ slot['end_at']|replace('T', ' ') }}</td><td>{{ slot['examiner_name'] }}</td><td>{{ seats }}</td>
+        <td class="text-nowrap">{{ slot['start_at']|replace('T', ' ') }}</td><td class="text-nowrap">{{ slot['end_at']|replace('T', ' ') }}</td><td>{{ slot['examiner_name'] }}</td><td>{{ seats }}</td>
         <td><span class="badge text-bg-light border">{{ 'Available' if seats else 'Full' }}</span></td>
         <td>{% if seats and not already_booked %}
           <form method="post" action="{{ url_for('student.book_slot', slot_id=slot['id']) }}">
