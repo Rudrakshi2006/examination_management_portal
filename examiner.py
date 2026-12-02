@@ -1,3 +1,4 @@
+import re
 import sqlite3
 from datetime import timedelta
 
@@ -54,7 +55,7 @@ def get_owned_slot(slot_id):
     if not 0 < slot_id <= 9223372036854775807:
         abort(404, description='Slot not found.')
     slot = get_db().execute(
-        'SELECT slots.*, exams.name AS exam_name, exams.archived, exams.booking_start '
+        'SELECT slots.*, exams.name AS exam_name, exams.archived, exams.booking_start, exams.published_at '
         'FROM slots JOIN exams ON exams.id = slots.exam_id '
         'WHERE slots.id = ? AND examiner_id = ?', (slot_id, g.user['id']),
     ).fetchone()
@@ -169,4 +170,87 @@ def slot_roster(slot_id):
         "WHERE bookings.slot_id = ? AND bookings.status IN ('Booked', 'Completed') ORDER BY users.name, bookings.id",
         (slot_id,),
     ).fetchall()
-    return render_template('examiner/roster.html', slot=slot, bookings=bookings)
+    can_evaluate = not slot['archived'] and not slot['published_at'] and now_ist() >= slot['end_at']
+    return render_template('examiner/roster.html', slot=slot, bookings=bookings, can_evaluate=can_evaluate)
+
+
+def evaluation_context(booking_id, now):
+    if not 0 < booking_id <= 9223372036854775807:
+        abort(404, description='Booking not found.')
+    db = get_db()
+    booking = db.execute(
+        'SELECT bookings.*, student.name AS student_name, exams.name AS exam_name, '
+        'exams.archived, exams.published_at, exams.maximum_marks, slots.end_at '
+        'FROM bookings JOIN exams ON exams.id = bookings.exam_id JOIN slots ON slots.id = bookings.slot_id '
+        'JOIN users AS student ON student.id = bookings.student_id '
+        'JOIN users AS examiner ON examiner.id = slots.examiner_id '
+        "WHERE bookings.id = ? AND examiner.id = ? AND examiner.role = 'Examiner' AND examiner.status = 'Approved'",
+        (booking_id, g.user['id']),
+    ).fetchone()
+    if booking is None:
+        abort(404, description='Booking not found.')
+    if booking['archived'] or booking['published_at'] or booking['status'] != 'Booked':
+        abort(400, description='Only a pending evaluation for an active, unpublished exam can be submitted.')
+    if now < booking['end_at']:
+        abort(400, description='Evaluation opens after the slot ends.')
+    criteria = db.execute('SELECT * FROM rubrics WHERE exam_id = ? ORDER BY id', (booking['exam_id'],)).fetchall()
+    if sum(criterion['maximum_marks'] for criterion in criteria) != booking['maximum_marks']:
+        abort(400, description='The rubric maxima must sum to the exam maximum before evaluation.')
+    return booking, criteria
+
+
+def validate_scores(form, criteria):
+    scores, errors = [], []
+    expected = {f"score_{criterion['id']}" for criterion in criteria}
+    if any(key.startswith('score_') and key not in expected for key in form):
+        errors.append('Submit scores only for the criteria on this exam’s rubric.')
+    for criterion in criteria:
+        values = form.getlist(f"score_{criterion['id']}")
+        maximum = criterion['maximum_marks']
+        if len(values) != 1 or not re.fullmatch(r'[0-9]{1,5}', values[0]) or int(values[0]) > maximum:
+            errors.append(f"Enter one whole-number score from 0 to {maximum} for {criterion['name']}.")
+        else:
+            scores.append((criterion['id'], int(values[0])))
+    remarks = form.get('remarks', '').strip()
+    if len(remarks) > 2000:
+        errors.append('Remarks can contain up to 2000 characters.')
+    return scores, remarks, errors
+
+
+@bp.route('/bookings/<int:booking_id>/evaluate', methods=('GET', 'POST'))
+@role_required('Examiner', ('Approved',))
+def evaluate_booking(booking_id):
+    if request.method == 'GET':
+        booking, criteria = evaluation_context(booking_id, now_ist())
+        return render_template('examiner/evaluation_form.html', booking=booking, criteria=criteria, values={})
+
+    db = get_db()
+    with db:
+        db.execute('BEGIN IMMEDIATE')
+        now = now_ist()
+        booking, criteria = evaluation_context(booking_id, now)
+        scores, remarks, errors = validate_scores(request.form, criteria)
+        if not errors:
+            total = sum(marks for _, marks in scores)
+            evaluation_id = db.execute(
+                'INSERT INTO evaluations (booking_id, examiner_id, total, remarks, submitted_at) VALUES (?, ?, ?, ?, ?)',
+                (booking_id, g.user['id'], total, remarks, now),
+            ).lastrowid
+            db.executemany(
+                'INSERT INTO evaluation_scores (evaluation_id, rubric_id, marks) VALUES (?, ?, ?)',
+                [(evaluation_id, rubric_id, marks) for rubric_id, marks in scores],
+            )
+            db.execute("UPDATE bookings SET status = 'Completed' WHERE id = ?", (booking_id,))
+            db.execute(
+                "INSERT INTO booking_events (booking_id, actor_id, action, created_at) VALUES (?, ?, 'Completed', ?)",
+                (booking_id, g.user['id'], now),
+            )
+            db.execute(
+                "UPDATE slots SET status = 'Closed' WHERE id = ? AND NOT EXISTS "
+                "(SELECT 1 FROM bookings WHERE slot_id = slots.id AND status = 'Booked')", (booking['slot_id'],),
+            )
+    if errors:
+        return render_template('examiner/evaluation_form.html', booking=booking, criteria=criteria,
+                               values=request.form, errors=errors), 400
+    flash('Evaluation saved.')
+    return redirect(url_for('examiner.slot_roster', slot_id=booking['slot_id']))

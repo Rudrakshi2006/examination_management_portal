@@ -280,6 +280,8 @@ def validate_exam(values, existing):
             total = get_db().execute('SELECT coalesce(sum(maximum_marks), 0) FROM rubrics WHERE exam_id = ?', (existing['id'],)).fetchone()[0]
             if data['maximum_marks'] < total:
                 errors.append(f'Exam maximum cannot be lower than the rubric total ({total}).')
+            if data['maximum_marks'] != existing['maximum_marks'] and rubric_locked(existing['id']):
+                errors.append('The exam maximum is locked after the first evaluation.')
             existing_slot = get_db().execute(
                 'SELECT 1 FROM slots WHERE exam_id = ? AND start_at < ? LIMIT 1',
                 (existing['id'], data['booking_end']),
@@ -326,7 +328,9 @@ def exam_form(exam_id=None):
             flash('Exam saved. All timeline times are IST.')
             return redirect(url_for('admin.exam_detail', exam_id=exam_id))
     available_courses = get_db().execute('SELECT * FROM courses ORDER BY archived, code').fetchall()
-    return render_template('admin/exam_form.html', values=values, exam=exam, courses=available_courses, errors=errors), 400 if errors else 200
+    maximum_locked = exam is not None and rubric_locked(exam['id'])
+    return render_template('admin/exam_form.html', values=values, exam=exam, courses=available_courses,
+                           maximum_locked=maximum_locked, errors=errors), 400 if errors else 200
 
 
 @bp.get('/exams/<int:exam_id>')
@@ -478,7 +482,8 @@ def render_exam_detail(exam_id, errors=None, status=200):
     rubrics = connection.execute('SELECT * FROM rubrics WHERE exam_id = ? ORDER BY id', (exam_id,)).fetchall()
     total = sum(row['maximum_marks'] for row in rubrics)
     return render_template('admin/exam_detail.html', exam=exam, phases=PHASES, assignments=assignments,
-                           eligible=eligible, rubrics=rubrics, rubric_total=total, errors=errors), status
+                           eligible=eligible, rubrics=rubrics, rubric_total=total, rubric_frozen=rubric_locked(exam_id),
+                           errors=errors), status
 
 
 @bp.post('/exams/<int:exam_id>/assign')
@@ -513,11 +518,24 @@ def get_criterion(exam_id, criterion_id):
     return criterion
 
 
+def rubric_locked(exam_id):
+    return get_db().execute(
+        'SELECT 1 FROM evaluations JOIN bookings ON bookings.id = evaluations.booking_id '
+        'WHERE bookings.exam_id = ? LIMIT 1', (exam_id,),
+    ).fetchone() is not None
+
+
+def require_unlocked_rubric(exam_id):
+    if rubric_locked(exam_id):
+        abort(400, description='The rubric is locked after the first evaluation.')
+
+
 @bp.route('/exams/<int:exam_id>/rubrics/new', methods=('GET', 'POST'))
 @bp.route('/exams/<int:exam_id>/rubrics/<int:criterion_id>/edit', methods=('GET', 'POST'))
 @role_required('Admin', ('Active',))
 def rubric_form(exam_id, criterion_id=None):
     exam = get_active_exam(exam_id)
+    require_unlocked_rubric(exam_id)
     criterion = get_criterion(exam_id, criterion_id) if criterion_id is not None else None
     values = dict(request.form) if request.method == 'POST' else dict(criterion or {})
     errors = []
@@ -537,6 +555,7 @@ def rubric_form(exam_id, criterion_id=None):
             with connection:
                 connection.execute('BEGIN IMMEDIATE')
                 exam = get_active_exam(exam_id)
+                require_unlocked_rubric(exam_id)
                 if criterion_id is not None:
                     get_criterion(exam_id, criterion_id)
                 total = connection.execute('SELECT coalesce(sum(maximum_marks), 0) FROM rubrics WHERE exam_id = ? AND id != ?', (exam_id, criterion_id or 0)).fetchone()[0]
@@ -563,6 +582,7 @@ def delete_criterion(exam_id, criterion_id):
     with connection:
         connection.execute('BEGIN IMMEDIATE')
         get_active_exam(exam_id)
+        require_unlocked_rubric(exam_id)
         get_criterion(exam_id, criterion_id)
         connection.execute('DELETE FROM rubrics WHERE id = ? AND exam_id = ?', (criterion_id, exam_id))
     flash('Rubric criterion deleted.')

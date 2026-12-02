@@ -99,3 +99,19 @@ CREATE TABLE IF NOT EXISTS booking_events (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS booking_events_by_booking ON booking_events(booking_id, id);
+
+CREATE TABLE IF NOT EXISTS evaluations (
+    id INTEGER PRIMARY KEY,
+    booking_id INTEGER NOT NULL UNIQUE REFERENCES bookings(id) ON DELETE RESTRICT,
+    examiner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    total INTEGER NOT NULL CHECK (typeof(total) = 'integer' AND total BETWEEN 0 AND 10000),
+    remarks TEXT NOT NULL DEFAULT '' CHECK (length(remarks) <= 2000),
+    submitted_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS evaluation_scores (
+    evaluation_id INTEGER NOT NULL REFERENCES evaluations(id) ON DELETE RESTRICT,
+    rubric_id INTEGER NOT NULL REFERENCES rubrics(id) ON DELETE RESTRICT,
+    marks INTEGER NOT NULL CHECK (typeof(marks) = 'integer' AND marks BETWEEN 0 AND 10000),
+    PRIMARY KEY (evaluation_id, rubric_id)
+);

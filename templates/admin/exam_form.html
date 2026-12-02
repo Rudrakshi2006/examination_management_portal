@@ -15,7 +15,9 @@
   <div class="mb-3"><label class="form-label" for="{{ field }}">{{ label }}</label><input class="form-control" id="{{ field }}" name="{{ field }}" maxlength="{{ limit }}" value="{{ values.get(field, '') }}" required></div>
   {% endfor %}
   {% for field, label, maximum in [('duration_minutes', 'Duration (minutes)', 1440), ('maximum_marks', 'Maximum marks', 10000)] %}
-  <div class="mb-3"><label class="form-label" for="{{ field }}">{{ label }}</label><input class="form-control" id="{{ field }}" name="{{ field }}" type="number" min="1" max="{{ maximum }}" step="1" value="{{ values.get(field, '') }}" required></div>
+  {% set locked = field == 'maximum_marks' and maximum_locked %}
+  <div class="mb-3"><label class="form-label" for="{{ field }}">{{ label }}</label><input class="form-control" id="{{ field }}" name="{{ field }}" type="number" min="1" max="{{ maximum }}" step="1" value="{{ exam['maximum_marks'] if locked else values.get(field, '') }}" {% if locked %}readonly aria-describedby="maximum-help"{% else %}required{% endif %}>
+  {% if locked %}<div id="maximum-help" class="form-text">Locked after the first evaluation.</div>{% endif %}</div>
   {% endfor %}
   <fieldset><legend class="h5">Timeline · IST (UTC+05:30)</legend>
     <p class="small">Creation start &lt; creation end ≤ booking start &lt; booking end. Each window includes its start and excludes its end.</p>

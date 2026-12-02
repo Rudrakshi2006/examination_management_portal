@@ -6,9 +6,13 @@
 <p>{{ slot['start_at']|replace('T', ' ') }} to {{ slot['end_at']|replace('T', ' ') }} IST · Capacity {{ slot['capacity'] }}</p>
 {% if bookings %}
 <div class="table-responsive"><table class="table table-sm table-bordered bg-white">
-  <thead><tr><th scope="col">Booking ID</th><th scope="col">Student</th><th scope="col">Email</th><th scope="col">Status</th></tr></thead>
+  <thead><tr><th scope="col">Booking ID</th><th scope="col">Student</th><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Evaluation</th></tr></thead>
   <tbody>{% for booking in bookings %}
-    <tr><td>{{ booking['id'] }}</td><td>{{ booking['name'] }}</td><td>{{ booking['email'] }}</td><td>{{ booking['status'] }}</td></tr>
+    <tr><td>{{ booking['id'] }}</td><td>{{ booking['name'] }}</td><td>{{ booking['email'] }}</td><td>{{ booking['status'] }}</td>
+      <td>{% if booking['status'] == 'Completed' %}Submitted
+        {% elif can_evaluate %}<a href="{{ url_for('examiner.evaluate_booking', booking_id=booking['id']) }}" aria-label="Evaluate booking {{ booking['id'] }}">Evaluate</a>
+        {% elif slot['archived'] or slot['published_at'] %}Unavailable
+        {% else %}After slot ends{% endif %}</td></tr>
   {% endfor %}</tbody>
 </table></div>
 {% else %}<p>No students booked for this slot.</p>{% endif %}

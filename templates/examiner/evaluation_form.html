@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}Evaluate booking {{ booking['id'] }} · EMP{% endblock %}
+{% block content %}
+<section class="form-panel">
+  <h1 class="h3">Evaluate booking {{ booking['id'] }}</h1>
+  <p>{{ booking['student_name'] }} · {{ booking['exam_name'] }} · {{ booking['maximum_marks'] }} marks</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% for criterion in criteria %}
+    {% set field = 'score_' ~ criterion['id'] %}
+    <div class="mb-3">
+      <label class="form-label" for="{{ field }}">{{ criterion['name'] }} (0–{{ criterion['maximum_marks'] }})</label>
+      {% if criterion['description'] %}<div class="form-text mb-1" id="help_{{ field }}">{{ criterion['description'] }}</div>{% endif %}
+      <input class="form-control" id="{{ field }}" name="{{ field }}" type="number" min="0" max="{{ criterion['maximum_marks'] }}" step="1" value="{{ values.get(field, '') }}" {% if criterion['description'] %}aria-describedby="help_{{ field }}"{% endif %} required>
+    </div>
+    {% endfor %}
+    <div class="mb-3">
+      <label class="form-label" for="remarks">Remarks (optional)</label>
+      <textarea class="form-control" id="remarks" name="remarks" maxlength="2000" rows="3">{{ values.get('remarks', '') }}</textarea>
+    </div>
+    <button class="btn btn-primary" type="submit">Save evaluation</button>
+    <a class="ms-2" href="{{ url_for('examiner.slot_roster', slot_id=booking['slot_id']) }}">Cancel</a>
+  </form>
+</section>
+{% endblock %}
