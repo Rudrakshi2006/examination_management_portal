@@ -7,6 +7,13 @@ from db import get_db
 from scheduling import get_slot, now_ist, occupied_seats, slot_is_eligible, slots_with_occupancy
 
 bp = Blueprint('student', __name__, url_prefix='/student')
+PUBLISHED_RESULTS = (
+    'SELECT bookings.id AS booking_id, evaluations.id AS evaluation_id, evaluations.total, '
+    'evaluations.remarks, exams.name AS exam_name, exams.maximum_marks, exams.published_at, '
+    'examiner.name AS examiner_name FROM evaluations JOIN bookings ON bookings.id = evaluations.booking_id '
+    'JOIN exams ON exams.id = bookings.exam_id JOIN users AS examiner ON examiner.id = evaluations.examiner_id '
+    "WHERE bookings.student_id = ? AND bookings.status = 'Completed' AND exams.published_at IS NOT NULL "
+)
 
 
 @bp.get('/dashboard')
@@ -175,6 +182,30 @@ def schedule():
 def history():
     now = now_ist()
     return render_template('student/bookings.html', bookings=student_bookings(now), upcoming=False)
+
+
+@bp.get('/results')
+@role_required('Student', ('Active',))
+def results():
+    rows = get_db().execute(PUBLISHED_RESULTS + 'ORDER BY exams.published_at DESC, bookings.id DESC', (g.user['id'],)).fetchall()
+    return render_template('student/results.html', results=rows)
+
+
+@bp.get('/results/<int:booking_id>')
+@role_required('Student', ('Active',))
+def result_detail(booking_id):
+    if not 0 < booking_id <= 9223372036854775807:
+        abort(404, description='Published result not found.')
+    db = get_db()
+    result = db.execute(PUBLISHED_RESULTS + 'AND bookings.id = ?', (g.user['id'], booking_id)).fetchone()
+    if result is None:
+        abort(404, description='Published result not found.')
+    scores = db.execute(
+        'SELECT rubrics.name, rubrics.maximum_marks, evaluation_scores.marks FROM evaluation_scores '
+        'JOIN rubrics ON rubrics.id = evaluation_scores.rubric_id WHERE evaluation_id = ? ORDER BY rubrics.id',
+        (result['evaluation_id'],),
+    ).fetchall()
+    return render_template('student/result_detail.html', result=result, scores=scores)
 
 
 @bp.route('/profile', methods=('GET', 'POST'))

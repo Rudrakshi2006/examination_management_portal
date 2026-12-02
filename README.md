@@ -1,4 +1,4 @@
-# Examination Management Portal — v0.3 Student booking
+# Examination Management Portal — v0.4 Evaluation and results
 
 Day 1 implements SQLite initialization, one locally configured Admin, Student and
 Examiner registration, login/logout and protected dashboard placeholders. Students
@@ -9,6 +9,7 @@ approval/deactivation, assignments and rubrics. Day 4 adds examiner slot schedul
 slot rosters and the Admin slot list. Day 5 adds student exam search, booking,
 cancellation, schedule, history, and profile editing.
 Day 6 adds the Admin bookings list, rescheduling and examiner replacement.
+Day 7 adds rubric evaluation and publication of private student results.
 
 ## macOS setup and quick demo
 
@@ -211,6 +212,24 @@ Only Booked records for active exams can be moved. Rescheduling can use a
 different scheduled future slot in the same exam with an approved examiner
 and a seat available. Only scheduled slots for active exams can be reassigned.
 Adjacent slots are allowed, and overlapping replacements are rejected.
+
+## Day 7 evaluation and results demo
+
+Run `python -m flask --app app init-db` and restart the app. This adds the
+evaluation tables and preserves existing bookings and their event history.
+
+1. Prepare a 30-mark exam with criteria worth 15, 10 and 5. Follow the slot and
+   booking steps above. Use a booked slot that has ended, or use a short demo
+   slot and wait for it to end.
+2. As the assigned examiner, open **My Slots → Roster → Evaluate**. Enter 13,
+   8 and 4, add remarks, and save. The booking shows **Completed**. The rubric
+   and exam maximum are now locked. As Student, confirm **Results** is empty
+   for that exam before publication.
+3. As Admin, set the exam to **Closed**. Once the booking deadline has passed
+   and every remaining booking is evaluated, choose **Publish results** on
+   the exam page. As the evaluated student, check **Results** for 25/30, the
+   individual marks, and the remarks. Try the result URL in a different
+   student's session to confirm access is denied.
 
 ## Viva: form → route → database → page
 

@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}Exam result · EMP{% endblock %}
+{% block content %}
+<h1 class="h3">{{ result['exam_name'] }} result</h1>
+<p><strong>Total: {{ result['total'] }} / {{ result['maximum_marks'] }}</strong></p>
+<p>Evaluated by {{ result['examiner_name'] }} · Published {{ result['published_at']|replace('T', ' ') }} IST</p>
+<div class="table-responsive"><table class="table table-sm table-bordered bg-white">
+  <thead><tr><th scope="col">Criterion</th><th scope="col">Marks</th><th scope="col">Maximum</th></tr></thead>
+  <tbody>{% for score in scores %}
+    <tr><th scope="row">{{ score['name'] }}</th><td>{{ score['marks'] }}</td><td>{{ score['maximum_marks'] }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+<h2 class="h5">Remarks</h2>
+<p class="text-break">{{ result['remarks'] or 'No remarks.' }}</p>
+<p><a href="{{ url_for('student.results') }}">Back to results</a></p>
+{% endblock %}

@@ -59,7 +59,7 @@ class EvaluationSetup(BookingSetup):
 
 
 class EvaluationTests(EvaluationSetup, unittest.TestCase):
-    def test_publish_completes_exam_and_closes_elapsed_slots(self):
+    def test_25_of_30_completed_and_visible_only_after_publication(self):
         roster_url = f'/examiner/slots/{self.slot_id}/roster'
         self.assertIn(self.evaluation_url(self.booking_id).encode(), self.examiner_client.get(roster_url).data)
         form = self.examiner_client.get(self.evaluation_url(self.booking_id))
@@ -77,6 +77,10 @@ class EvaluationTests(EvaluationSetup, unittest.TestCase):
         self.assertEqual((event['booking_id'], event['actor_id'], event['action'], event['created_at']),
                          (self.booking_id, self.owner, 'Completed', '2035-01-04T09:30'))
         self.assertIn(b'Submitted', self.examiner_client.get(roster_url).data)
+        result_url = f'/student/results/{self.booking_id}'
+        self.assertIn(b'No published results', self.client.get('/student/results').data)
+        self.assertEqual(self.client.get(result_url).status_code, 404)
+        self.assertNotIn(b'Correct joins', self.client.get('/student/history').data)
         self.set_phase('Closed')
         with patch('admin.now_ist', return_value='2035-01-04T10:00'):
             self.assertIn(b'Publish results', self.admin_client.get(f'/admin/exams/{self.exam_id}').data)
@@ -84,6 +88,15 @@ class EvaluationTests(EvaluationSetup, unittest.TestCase):
         exam = self.exam_row(self.exam_id)
         self.assertEqual((exam['phase'], exam['published_at']), ('Completed', '2035-01-04T10:00'))
         self.assertEqual(self.rows()[1]['status'], 'Closed')  # The elapsed empty slot closes at publication.
+        self.assertIn(result_url.encode(), self.client.get('/student/results').data)
+        result = self.client.get(result_url).data
+        for text in (b'Total: 25 / 30', b'Query Correctness', b'<td>13</td><td>15</td>', b'<td>8</td><td>10</td>',
+                     b'<td>4</td><td>5</td>', b'Correct joins and clear explanation.'):
+            self.assertIn(text, result)
+        self.assertEqual(self.second_client.get(result_url).status_code, 404)
+        self.assertIn(b'No published results', self.second_client.get('/student/results').data)
+        self.assertEqual(self.post_as(self.admin_client, f'/admin/exams/{self.exam_id}/remove').status_code, 302)
+        self.assertEqual(self.client.get(result_url).status_code, 200)
 
     def test_invalid_missing_duplicate_and_extra_scores_do_not_write(self):
         first, second, third = [f'score_{rubric_id}' for rubric_id in self.criteria]
@@ -190,7 +203,7 @@ class EvaluationTests(EvaluationSetup, unittest.TestCase):
         self.assertEqual(self.rows()[0]['status'], 'Scheduled')
         self.assertEqual([row['action'] for row in self.event_rows()], ['Booked'])
 
-    def test_authorship_survives_examiner_replacement(self):
+    def test_authorship_and_privacy_when_examiner_replaced_after_first_evaluation(self):
         self.assertEqual(self.cancel(self.booking_id).status_code, 302)
         self.assertEqual(self.book(self.second_slot_id).status_code, 302)
         first_booking_id = self.booking_rows()[-1]['id']
@@ -211,6 +224,19 @@ class EvaluationTests(EvaluationSetup, unittest.TestCase):
         self.assertEqual(self.submit(client=replacement, booking_id=second_booking_id, fields=second_scores).status_code, 302)
         self.assertEqual(self.rows()[1]['status'], 'Closed')
         self.assertEqual([row['examiner_id'] for row in self.saved_evaluations()], [self.owner, self.other])
+        self.set_phase('Closed')
+        self.assertEqual(self.publish().status_code, 302)
+        first_url, second_url = f'/student/results/{first_booking_id}', f'/student/results/{second_booking_id}'
+        first = self.client.get(first_url).data
+        self.assertIn(b'Evaluated by Examiner', first)
+        self.assertNotIn(b'Evaluated by Other Examiner', first)
+        second = self.second_client.get(second_url).data
+        self.assertIn(b'Evaluated by Other Examiner', second)
+        self.assertNotIn(b'Correct joins', second)
+        self.assertEqual(self.client.get(second_url).status_code, 404)
+        self.assertEqual(self.second_client.get(first_url).status_code, 404)
+        self.assertNotIn(second_url.encode(), self.client.get('/student/results').data)
+        self.assertNotIn(first_url.encode(), self.second_client.get('/student/results').data)
 
     def test_role_csrf_and_mutation_guards(self):
         evaluation = self.evaluation_url(self.booking_id)
@@ -221,6 +247,9 @@ class EvaluationTests(EvaluationSetup, unittest.TestCase):
         self.assertEqual(self.examiner_client.post(evaluation).status_code, 400)
         self.assertEqual(self.admin_client.post(publish_url).status_code, 400)
         self.assertEqual(self.admin_client.get(publish_url).status_code, 405)
+        self.assertEqual(self.admin_client.get('/student/results').status_code, 403)
+        self.assertEqual(self.examiner_client.get(f'/student/results/{self.booking_id}').status_code, 403)
+        self.assertEqual(self.app.test_client().get('/student/results').location, '/auth/login')
 
 
 class EvaluationUpgradeTests(EvaluationSetup, unittest.TestCase):
@@ -246,6 +275,7 @@ class EvaluationUpgradeTests(EvaluationSetup, unittest.TestCase):
         self.assertEqual(self.submit().status_code, 302)
         self.set_phase('Closed')
         self.assertEqual(self.publish().status_code, 302)
+        self.assertIn(b'25 / 30', self.client.get('/student/results').data)
         self.initialize()
         self.assertEqual(self.saved_evaluations()[0]['total'], 25)
         self.assertEqual([row['action'] for row in self.event_rows()], ['Booked', 'Rescheduled', 'Completed'])

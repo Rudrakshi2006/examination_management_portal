@@ -122,8 +122,6 @@ are rejected. Rubric writes and exam-maximum changes take `BEGIN IMMEDIATE` befo
 checking totals, so they cannot race past the limit. Weightage is calculated from
 the current exam maximum, never stored. Criterion names are unique within an exam
 with SQLite NOCASE comparison. Archived rubric/assignment data stays read-only.
-Exact-match checks at evaluation time and freezing after the first evaluation
-remain EMP-07 responsibilities; no evaluation schema or workflow exists yet.
 
 Day 4 adds `slots` through `init-db`. Slot times use the same IST minute format
 as exam dates. Capacity is an integer from 1 to 10,000. The default end time is
@@ -158,12 +156,27 @@ exams and historical statuses. Rescheduling updates the booking's slot ID in
 place and logs the actor, reason and both slot IDs in the same write transaction.
 The destination uses the same slot eligibility and occupancy rules as student
 booking. Admin can move a Booked record after the student booking window closes.
-Evaluation will mark the booking Completed, making it ineligible for a move.
+Evaluation marks the booking Completed, making it ineligible for a move.
 
 Replacing an examiner on a scheduled slot for an active exam updates its examiner
 ID in place. The new examiner must be approved, assigned to that exam and free of
 overlapping scheduled slots across all exams. The overlap check and update share
 one write transaction. The slot and its booking references remain intact, and
 roster access follows the current examiner ID.
+
+Day 7 adds `evaluations` and `evaluation_scores` through `init-db`. The currently
+assigned approved examiner can evaluate a Booked student once the slot ends.
+The rubric maxima must match the exam maximum, and every criterion takes a
+whole mark from zero to its maximum. A single write transaction saves the
+evaluation, scores and completion event, then closes the elapsed slot if no
+Booked rows remain there. Evaluation stores the author's user ID separately
+from the slot assignment. The first saved evaluation locks the rubric and
+exam maximum while other exam metadata remains editable.
+
+Admin can publish once the booking deadline has passed, the phase is Closed or
+Completed, and no Booked rows remain for that exam. Publication records the IST
+timestamp, sets the phase to Completed and closes any remaining elapsed slots.
+The Student results list and detail each require an owned Completed booking
+with a published exam. Published results remain available after archival.
 
 Demo exam is DBMS Practical, with Query Correctness 15, Execution 10 and Explanation 5. Use two future slots to show capacity and rescheduling, then a separately seeded past slot to show evaluation and publication. Walk through each action as form → route → permission check → SQL → redirect.
