@@ -25,8 +25,10 @@ def dashboard():
 
 
 @bp.get('/pending')
-@role_required('Examiner', ('Pending',))
+@role_required('Examiner', ('Pending', 'Approved'))
 def pending():
+    if g.user['status'] == 'Approved':
+        return redirect(url_for('examiner.dashboard'))
     return render_template('examiner/pending.html')
 
 

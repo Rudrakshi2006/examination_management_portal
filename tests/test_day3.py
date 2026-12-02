@@ -98,6 +98,9 @@ class Day3Checks:
         examiner_client = self.client
         self.client = admin_client
         self.assertEqual(self.post(f'/admin/people/{self.pending_id}/approve').status_code, 302)
+        refreshed = examiner_client.get('/examiner/pending')
+        self.assertEqual(refreshed.status_code, 302)
+        self.assertEqual(refreshed.location, '/examiner/dashboard')
         self.assertEqual(self.assign(self.pending_id).status_code, 302)
         self.assertIn(b'Examiner Priya', self.detail())
         self.assertIn(b'DBMS Practical', examiner_client.get('/examiner/dashboard').data)
